@@ -1,10 +1,10 @@
-"""Aggregate the 30 members into the headline ensemble and report per-gene r / R2.
+"""Compatibility evaluator for the locked five-member ensemble.
 
 Members are aligned in 3D by absolute CCF voxel id (recovered from each view's saved
 coords), averaged at the voxel intersection covered by ALL members, per fold, then
 fold-averaged. Reported values describe the prediction artifacts currently in ``runs/``.
 
-    python evaluate.py                 # canonical 30-member ensemble
+    python evaluate.py
 """
 from pathlib import Path
 import numpy as np

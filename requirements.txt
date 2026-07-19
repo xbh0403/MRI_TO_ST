@@ -1,13 +1,14 @@
-# Core scientific stack (exploration, baselines, models, figures)
-numpy
-pandas
-scipy
-matplotlib
-h5py
-nibabel
-
-# Final models (03_models) — 2.5D U-Net ensemble
-torch>=2.0
-
-# Exploration (01_exploration) — spatial-autocorrelation (variogram-matched) null
-brainsmash
+# Exact versions reported in the manuscript and tested on Python 3.11.15.
+numpy==2.4.6
+pandas==2.3.3
+scipy==1.17.1
+matplotlib==3.10.9
+h5py==3.16.0
+nibabel==5.4.2
+scikit-learn==1.8.0
+statsmodels==0.14.6
+brainsmash==0.11.0
+# Tested build: 2.12.0+cu126 (CUDA 12.6, cuDNN 91002); see
+# data/manifests/runtime_environment.json. Add a transitive lock/container for release.
+torch==2.12.0
+plotly==6.7.0

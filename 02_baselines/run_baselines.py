@@ -16,7 +16,7 @@ Saves, for full reproducibility:
 
     conda run -n cse291g python run_baselines.py
 """
-import json, time
+import argparse, json, time
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -26,24 +26,38 @@ from evaluate import compute_metrics
 from data_baselines import fold, features, load_annotation, ALPHA_GRID
 from baselines import predict_global_mean, fit_ridge, predict_region_mean
 
-OUT = C.REPO / "runs" / "hemisphere_transfer"
+OUT = C.RUNS
 FOLDS = ["L2R", "R2L"]
 SIDES = {"L2R": "left", "R2L": "right"}
 
 # (id, display name, type, feature_kind)
-MODELS = [
+PAPER_MODELS = [
     ("B0",    "Global mean",                            "global", None),
     ("M1",    "Pointwise ridge (6 contrasts)",          "ridge",  "mri6"),
     ("M1tex", "Ridge + local texture features",         "ridge",  "mri6_tex"),
+]
+DIAGNOSTIC_MODELS = [
     ("B4",    "Template ridge (Template alone)",        "ridge",  "template"),
     ("M1T",   "MRI + Template ridge",                   "ridge",  "mri6_template"),
     ("B3",    "Region-identity mean (per CCF region)",  "region", None),
 ]
-# Locked 5-member ensemble reference (final_codes_modelling, evaluate.py) — same protocol.
-ENSEMBLE_REF = ("Five-member ensemble (2.5D U-Net)", 0.610, 0.279)  # frozen majority-vote lineage, seeds 0-4
+
+
+def ensemble_reference():
+    """Derive the displayed ensemble row from the frozen evaluator table."""
+    path = C.ROOT / "04_figures" / "paper_figures" / "source_data" / "selected_panel_fold_metrics.csv"
+    d = pd.read_csv(path)
+    return ("Five-member ensemble (2.5D U-Net)",
+            float(d["fold_mean_r"].mean()), float(d["fold_mean_r2"].mean()))
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--include-diagnostics", action="store_true",
+                    help="also run Template and CCF-region diagnostics not used as paper comparators")
+    args = ap.parse_args()
+    models = PAPER_MODELS + (DIAGNOSTIC_MODELS if args.include_diagnostics else [])
+    ensemble_ref = ensemble_reference()
     t0 = time.time()
     (OUT / "weights").mkdir(parents=True, exist_ok=True)
     (OUT / "preds").mkdir(parents=True, exist_ok=True)
@@ -52,35 +66,44 @@ def main():
 
     for fid in FOLDS:
         fo = fold(SIDES[fid])
-        anno = load_annotation()
         a, l, d = fo.test_idx
-        anno_tr = np.asarray(anno[fo.train_idx[0], fo.train_idx[1], fo.train_idx[2]], dtype=np.int64)
-        anno_te = np.asarray(anno[a, l, d], dtype=np.int64)
+        if any(mtype == "region" for _, _, mtype, _ in models):
+            anno = load_annotation()
+            anno_tr = np.asarray(
+                anno[fo.train_idx[0], fo.train_idx[1], fo.train_idx[2]], dtype=np.int64
+            )
+            anno_te = np.asarray(anno[a, l, d], dtype=np.int64)
+        else:
+            # The primary paper comparison is MRI-input-only. Do not even load
+            # CCF region identities unless the optional diagnostic is requested.
+            anno_tr = anno_te = None
         n_test = a.size
         print(f"[{fid}] train {fo.train_idx[0].size:,} vox, test {n_test:,} vox", flush=True)
         np.save(OUT / "preds" / f"{fid}_idx.npy", np.column_stack([a, l, d]).astype(np.int32))
 
         # feature matrices shared across genes (built once per fold)
         feat = {}
-        for kind in ("mri6", "mri6_tex", "template", "mri6_template"):
+        feature_kinds = sorted({fk for _, _, kind, fk in models if kind == "ridge"})
+        for kind in feature_kinds:
             Xtr, Xte, stats = features(fo.train_idx, fo.test_idx, kind)
             feat[kind] = (Xtr, Xte, stats)
 
         true_payload = {}
-        pred_payload = {mid: {} for mid, *_ in MODELS}
-        weights = {mid: {"_features": (feat[fk][2] if fk else None)} for mid, _, _, fk in MODELS}
+        pred_payload = {mid: {} for mid, *_ in models}
+        weights = {mid: {"_features": (feat[fk][2] if fk else None)} for mid, _, _, fk in models}
 
         for g, gene in enumerate(genes):
             y_tr = np.asarray(fo.y[:, g][fo.train_idx], dtype=np.float32)
             y_te = np.asarray(fo.y[:, g][fo.test_idx], dtype=np.float32)
             true_payload[f"true_{gene}"] = y_te
-            for mid, name, mtype, fk in MODELS:
+            for mid, name, mtype, fk in models:
                 if mtype == "global":
                     yp, w = predict_global_mean(y_tr, n_test)
                 elif mtype == "ridge":
                     Xtr, Xte, _ = feat[fk]
                     yp, w = fit_ridge(Xtr, y_tr, Xte)
                 elif mtype == "region":
+                    assert anno_tr is not None and anno_te is not None
                     yp, w = predict_region_mean(anno_tr, y_tr, anno_te)
                 r, r2 = compute_metrics(y_te, yp)
                 rows.append({"model": mid, "name": name, "gene": gene, "fold": fid,
@@ -89,7 +112,7 @@ def main():
                 weights[mid][gene] = w
         # persist per-fold preds + weights
         np.savez_compressed(OUT / "preds" / f"{fid}_true.npz", **true_payload)
-        for mid, *_ in MODELS:
+        for mid, *_ in models:
             np.savez_compressed(OUT / "preds" / f"{mid}_{fid}.npz", **pred_payload[mid])
             (OUT / "weights" / f"{mid}_{fid}.json").write_text(json.dumps(weights[mid]))
 
@@ -102,7 +125,7 @@ def main():
                     R2_mean=("R2", "mean"), R2_median=("R2", "median"),
                     R2_pos=("R2", lambda s: int((s > 0).sum())))
                .reset_index())
-    order = {mid: i for i, (mid, *_ ) in enumerate(MODELS)}
+    order = {mid: i for i, (mid, *_ ) in enumerate(models)}
     summary = summary.sort_values("model", key=lambda s: s.map(order))
     summary.to_csv(OUT / "summary.csv", index=False)
 
@@ -112,7 +135,8 @@ def main():
              "", "| Model | r | R^2 | R^2>0 |", "|---|---:|---:|---:|"]
     for _, row in summary.iterrows():
         lines.append(f"| {row['name']} | {row['r_mean']:.3f} | {row['R2_mean']:+.3f} | {row['R2_pos']}/20 |")
-    lines.append(f"| **{ENSEMBLE_REF[0]}** | **{ENSEMBLE_REF[1]:.3f}** | **{ENSEMBLE_REF[2]:+.3f}** | **20/20** |")
+    lines.append(f"| **{ensemble_ref[0]}** | **{ensemble_ref[1]:.3f}** | "
+                 f"**{ensemble_ref[2]:+.3f}** | **20/20** |")
     (OUT / "table2.md").write_text("\n".join(lines) + "\n")
 
     (OUT / "metadata.json").write_text(json.dumps({
@@ -121,8 +145,10 @@ def main():
         "genes": genes, "n_genes": len(genes), "folds": FOLDS,
         "alpha_grid": [float(a) for a in ALPHA_GRID],
         "texture": {"sigma": 1.0, "neighborhood": 3, "n_features": 18},
-        "ensemble_reference": {"name": ENSEMBLE_REF[0], "r": ENSEMBLE_REF[1], "R2": ENSEMBLE_REF[2],
-                               "source": "final_codes_modelling/evaluate.py on runs/"},
+        "paper_primary_models": [m[0] for m in PAPER_MODELS],
+        "diagnostic_models_included": bool(args.include_diagnostics),
+        "ensemble_reference": {"name": ensemble_ref[0], "r": ensemble_ref[1], "R2": ensemble_ref[2],
+                               "source": "tracked frozen selected-panel evaluator table"},
         "elapsed_sec": time.time() - t0,
     }, indent=2))
 

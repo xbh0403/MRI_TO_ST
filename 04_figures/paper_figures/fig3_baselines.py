@@ -1,11 +1,4 @@
-"""Fig 3. Baseline ladder — horizontal bars of panel-mean Pearson r per model.
-
-Global mean at the bottom, the five-member ensemble at the top (visual leader).
-Ensemble bar is hero blue; the five baselines are neutral grey. Each bar is
-annotated on the right with its signed R2 and the count of genes with R2>0 out
-of 20. Message: the ensemble (r=0.611) dwarfs the strongest baseline
-(ridge + local texture, r=0.291).
-"""
+"""MRI-input-only comparison plus the no-input null and neural ensemble."""
 import csv
 
 import matplotlib.pyplot as plt
@@ -54,7 +47,7 @@ ax.margins(y=0.06)
 stats_note(
     fig,
     "20-gene panel, spatial hemisphere-transfer split; bars = mean Pearson r across genes, "
-    "labels = mean R² and no. of genes with R²>0. Region-identity (atlas) baseline reported separately.",
+    "labels = mean R² and no. of genes with R²>0; prediction baselines use MRI inputs only.",
     y=-0.04,
 )
 

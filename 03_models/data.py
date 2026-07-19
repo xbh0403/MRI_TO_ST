@@ -5,7 +5,7 @@ Input  = 6 z-scored MRI contrasts as 2D slices (coronal / axial / sagittal), opt
 Target = 20-gene support-aware smoothed `mean_log_expr`, loss/eval masked to valid voxels.
 Split  = train one hemisphere, predict the held-out other (folds L2R + R2L), 5-voxel buffer.
 """
-import gzip, io, zipfile
+import gzip, io, json, zipfile
 from dataclasses import dataclass
 from functools import lru_cache
 import numpy as np
@@ -37,7 +37,35 @@ def load_brain_mask():
 
 def _target_cache_paths():
     d, stem = C.TARGET_STORE.parent, C.TARGET_STORE.stem
-    return d / f"{stem}.ylog.npy", d / f"{stem}.valid.npy"
+    return (d / f"{stem}.ylog.npy", d / f"{stem}.valid.npy",
+            d / f"{stem}.cache.json")
+
+
+@lru_cache(maxsize=1)
+def _validate_target_store():
+    if not C.TARGET_STORE.exists():
+        raise FileNotFoundError(
+            f"missing target store: {C.TARGET_STORE}; run 'make targets20' or 'make targets500'"
+        )
+    with h5py.File(C.TARGET_STORE, "r") as f:
+        meta = f["meta"]
+        value = meta.attrs["gene_names"]
+        if isinstance(value, bytes):
+            value = value.decode()
+        genes = (list(json.loads(value)) if isinstance(value, str) else
+                 [x.decode() if isinstance(x, bytes) else str(x) for x in value])
+        if genes != list(C.GENES):
+            raise RuntimeError(
+                f"target-store gene order/panel mismatch: store has {len(genes)} genes, "
+                f"PANEL={C.PANEL!r} expects {len(C.GENES)}"
+            )
+        y_shape = tuple(f["all_targets/mean_log_expr"].shape)
+        v_shape = tuple(f["all_targets/valid_masks"].shape)
+        expected = (len(C.GENES), *C.SHAPE)
+        if y_shape != expected or v_shape != expected:
+            raise RuntimeError(
+                f"target-store shape mismatch: y={y_shape}, valid={v_shape}, expected={expected}"
+            )
 
 
 @lru_cache(maxsize=1)
@@ -45,9 +73,32 @@ def load_targets():
     """(AP, G, LR, DV) mean_log_expr and valid mask; gene axis order == C.GENES.
     If an uncompressed .npy cache sits next to the store, memmap it (instant load, shared
     page cache across processes); else read + decompress the h5 (slow for the 500-gene store)."""
-    yc, vc = _target_cache_paths()
+    _validate_target_store()
+    yc, vc, metadata_path = _target_cache_paths()
+    if yc.exists() != vc.exists():
+        raise RuntimeError(f"incomplete target cache pair: {yc}, {vc}")
     if yc.exists() and vc.exists():
-        return np.load(yc, mmap_mode="r"), np.load(vc, mmap_mode="r")
+        if not metadata_path.is_file():
+            raise RuntimeError(
+                f"target cache has no lineage sidecar: {metadata_path}; run "
+                f"'PANEL={C.PANEL} python cache_targets.py --metadata-only'"
+            )
+        metadata = json.loads(metadata_path.read_text())
+        if metadata.get("genes") != list(C.GENES):
+            raise RuntimeError("target-cache gene order does not match the selected PANEL")
+        if metadata.get("target_store") != C.TARGET_STORE.name:
+            raise RuntimeError("target-cache sidecar names a different target store")
+        if metadata.get("target_store_size_bytes") != C.TARGET_STORE.stat().st_size:
+            raise RuntimeError("target-cache sidecar target-store size mismatch")
+        y, v = np.load(yc, mmap_mode="r"), np.load(vc, mmap_mode="r")
+        expected = (C.AP_N, len(C.GENES), C.LR_N, C.DV_N)
+        if (y.shape != expected or v.shape != expected or
+                y.dtype != np.dtype(np.float32) or v.dtype != np.dtype(np.bool_)):
+            raise RuntimeError(
+                f"target cache mismatch: y={y.shape}/{y.dtype}, valid={v.shape}/{v.dtype}, "
+                f"expected={expected}/float32,bool"
+            )
+        return y, v
     with h5py.File(C.TARGET_STORE, "r") as f:
         y = f["all_targets/mean_log_expr"][...]                # (G, LR, DV, AP)
         v = f["all_targets/valid_masks"][...]

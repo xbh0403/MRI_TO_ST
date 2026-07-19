@@ -7,9 +7,10 @@ randomizing long-range organization, correlate each against every MRI contrast, 
 a two-sided empirical p-value. BH-FDR (alpha=0.05) is applied in two scopes: across all
 gene x contrast tests, and within each contrast.
 
-Result on this dataset: naive FDR flags 2,659/3,500 gene x contrast pairs; the corrected
-null collapses this to 0 (all-tests) / 143 (within-contrast). Surviving signal is confined
-to three structured contrasts (A0, DWI, T2); max |r| across the whole panel is 0.248.
+Paper MRI-only result: naive within-contrast FDR flags 2,211/3,000 gene x contrast
+pairs; the corrected null collapses this to 0 (all-tests) / 143 (within-contrast).
+Surviving signal is confined to three structured contrasts (A0, DWI, T2), and the
+maximum MRI |r| across the 500-gene panel is 0.161.
 """
 import numpy as np
 import pandas as pd

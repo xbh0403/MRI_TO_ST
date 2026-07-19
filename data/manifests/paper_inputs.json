@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "manifest_date": "2026-07-18",
+  "description": "Frozen local inputs for the MRI-conditioned spatial-transcriptomics paper. Source redistribution terms must be confirmed before public release.",
+  "assets": [
+    {
+      "id": "p56_mri_archive",
+      "path": "data/external/mri/P56.zip",
+      "size_bytes": 406834574,
+      "sha256": "ec5cd5da9747a11fb3e266bdbde9767dc90bf1b457f6c030ed9a06f122be886a",
+      "scopes": ["core", "raw"],
+      "source": "P56 Developmental Mouse Brain Common Coordinate Framework release",
+      "source_uri": "https://doi.org/10.6084/m9.figshare.26377171",
+      "role": "six MRI-derived model-input channels"
+    },
+    {
+      "id": "target_store_selected20",
+      "path": "data/derived/targets/target_store.h5",
+      "size_bytes": 211017249,
+      "sha256": "40b25e1dd4656a3bbc708bff6343a16e5b7ee29398770ab9941782deada27459",
+      "scopes": ["core"],
+      "source": "derived by shared/modeling/phase1/build_targets.py",
+      "role": "frozen 20-gene prediction target"
+    },
+    {
+      "id": "target_store_full500",
+      "path": "data/derived/targets/target_store_full500.h5",
+      "size_bytes": 2065833852,
+      "sha256": "a8201d6cd5ab8509ac3d4417f25786dac95a58bc6b26453de9323abe5029d640",
+      "scopes": ["core"],
+      "source": "derived by shared/modeling/phase1/build_targets.py --all-genes",
+      "role": "frozen targeted 500-gene prediction target"
+    },
+    {
+      "id": "baseline_brain_mask",
+      "path": "02_baselines/data/brain_mask_50um.npy",
+      "size_bytes": 16773248,
+      "sha256": "e8ce19764b8b7c22b7b8fb4aceb0679186694dfcc413e834be570da15cfeedfa",
+      "scopes": ["core"],
+      "source": "derived from majority-vote CCFv3 annotation",
+      "role": "evaluation support; not a prediction input"
+    },
+    {
+      "id": "model_brain_mask",
+      "path": "03_models/data/brain_mask_50um.npy",
+      "size_bytes": 16773248,
+      "sha256": "e8ce19764b8b7c22b7b8fb4aceb0679186694dfcc413e834be570da15cfeedfa",
+      "scopes": ["core"],
+      "source": "derived from majority-vote CCFv3 annotation",
+      "role": "training/evaluation support; not a prediction input"
+    },
+    {
+      "id": "bundled_annotation_50um",
+      "path": "02_baselines/data/annotation_50um.npy",
+      "size_bytes": 67092608,
+      "sha256": "4f07c4d2240a740f0bedb3b715ca9bfd885673c616b8a63ff5aa585b86fbeb63",
+      "scopes": ["core"],
+      "source": "majority-vote resampling of the CCFv3 annotation",
+      "role": "support/QC and optional non-paper diagnostic only"
+    },
+    {
+      "id": "bundled_template_50um",
+      "path": "02_baselines/data/template_50um.npy",
+      "size_bytes": 67092608,
+      "sha256": "8da7dbf30f8623d355ca9286016b24103f75e648d3a5b5fa44ce3c5ea038bafb",
+      "scopes": ["core"],
+      "source": "resampled CCFv3 anatomical template",
+      "role": "visualization/QC and optional non-paper diagnostic only"
+    },
+    {
+      "id": "merfish_raw_h5ad",
+      "path": "data/external/ccfv3/merfish/expression/C57BL6J-638850-raw.h5ad",
+      "size_bytes": 7627589574,
+      "sha256": "f412b0f53457af90b3c17ed786182624fb9b8c6922112a809653b7933f6de56f",
+      "scopes": ["raw"],
+      "source": "Allen Brain Cell Atlas specimen C57BL6J-638850; exact URL/release pending author confirmation",
+      "role": "raw-count input to prediction-target construction"
+    },
+    {
+      "id": "merfish_processed_log2_h5ad",
+      "path": "data/external/ccfv3/merfish/expression/C57BL6J-638850-log2-002.h5ad",
+      "size_bytes": 7627589574,
+      "sha256": "a3f1ec2a155ae7d7766f86f43d901e9b4ba4f4e1435f95f3843ad3a949b1b5a8",
+      "scopes": ["raw"],
+      "source": "Allen Brain Cell Atlas specimen C57BL6J-638850; exact URL/release pending author confirmation",
+      "role": "processed-log2 input to the distinct BrainSMASH cell-mean endpoint"
+    },
+    {
+      "id": "merfish_ccf_coordinate_join",
+      "path": "data/external/ccfv3/merfish/coords/abc_merfish_ccf_coordinates_joined.csv.gz",
+      "size_bytes": 120341761,
+      "sha256": "78c3378f68d8d7b1555932a699bdce6bb0b81224b5c793279d8780b92ac5f7d1",
+      "scopes": ["raw"],
+      "source": "Allen Brain Cell Atlas CCF-coordinate join; exact URL/release pending author confirmation",
+      "role": "cell_label-to-CCF coordinate mapping"
+    },
+    {
+      "id": "ccfv3_template_20um",
+      "path": "data/external/ccfv3/mri/bridge/P56_CCFv3_20um.nii.gz",
+      "size_bytes": 182635951,
+      "sha256": "048e1d579b3cfb740685e0ffbb788c0337659770314e78625997a5846966af58",
+      "scopes": ["raw"],
+      "source": "Allen Mouse Brain CCFv3 anatomical template; exact URL/release pending author confirmation",
+      "role": "continuous anatomical QC bridge"
+    },
+    {
+      "id": "ccfv3_annotation_20um",
+      "path": "data/external/ccfv3/mri/bridge/P56_CCFv3_Annotation_20um.nii.gz",
+      "size_bytes": 7594818,
+      "sha256": "f1a49b7808a77536ce75e9ccd99bfc231bde14530fc64931a3555eb7602b3227",
+      "scopes": ["raw"],
+      "source": "Allen Mouse Brain CCFv3 annotation; exact URL/release pending author confirmation",
+      "role": "categorical support/QC bridge"
+    },
+    {
+      "id": "full500_expression_cache",
+      "path": "data/derived/targets/target_store_full500.ylog.npy",
+      "size_bytes": 33546240128,
+      "sha256": null,
+      "scopes": ["all"],
+      "source": "regenerable from target_store_full500.h5 by 03_models/cache_targets.py",
+      "role": "memory-mapped 500-gene training cache; size/schema verified"
+    },
+    {
+      "id": "full500_validity_cache",
+      "path": "data/derived/targets/target_store_full500.valid.npy",
+      "size_bytes": 8386560128,
+      "sha256": null,
+      "scopes": ["all"],
+      "source": "regenerable from target_store_full500.h5 by 03_models/cache_targets.py",
+      "role": "memory-mapped 500-gene support cache; size/schema verified"
+    }
+  ]
+}

@@ -1,12 +1,13 @@
 """Figure 2 panels b & c as two standalone plots: per-gene hemisphere-transfer performance,
 showing only the two folds L→R (mint circle) and R→L (lavender triangle) connected by a line
 — the fold-mean marker is dropped. Panel b = Pearson r, panel c = Raw R². Style matches
-paper/v3/figures/scripts/figure2_predictions.py (macaron palette).
+the manuscript's macaron palette.
 
     python fig2_bc_pergene.py --outdir ../figs/fig2
 """
 import argparse
 from pathlib import Path
+from repo_paths import REPRO_ROOT
 
 import numpy as np
 import pandas as pd
@@ -24,7 +25,7 @@ INK, GREY, GREY_DARK = "#27364A", "#A8B1BA", "#65727E"
 MINT, MINT_D = "#A9D8C7", "#3F7B68"          # L→R
 LAV, LAV_D = "#C4B4DF", "#66558C"            # R→L
 
-CSV = Path(__file__).resolve().parents[2] / "figures" / "source_data" / "figure2_selected_panel_metrics.csv"
+CSV = REPRO_ROOT / "04_figures" / "paper_figures" / "source_data" / "selected_panel_fold_metrics.csv"
 
 
 def draw(ax, ordered, y, lcol, rcol, xlabel, xlim, letter, zero_line=False):

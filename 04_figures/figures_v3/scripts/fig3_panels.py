@@ -6,12 +6,13 @@ but MRI captures spatial topography more consistently than absolute magnitude.
   b — distribution of raw R²        (limitation: 259/500 R²>0, mean ~ 0)
   c — r vs R²                        (correlation != calibration; 20 selected markers highlighted)
 
-Same macaron palette as figures/scripts/figstyle_v3.py.
+Uses the same macaron palette as the other manuscript figures.
 
     python fig3_panels.py --outdir ../figs/fig3
 """
 import argparse
 from pathlib import Path
+from repo_paths import REPRO_ROOT
 
 import numpy as np
 import pandas as pd
@@ -29,7 +30,7 @@ INK, GREY, GREY_D = "#27364A", "#A8B1BA", "#65727E"
 MINT, MINT_D = "#A9D8C7", "#3F7B68"          # spatial pattern (Pearson r)
 ROSE, ROSE_D = "#E7ADC2", "#98546D"          # magnitude (raw R2)
 LAV, LAV_D = "#C4B4DF", "#66558C"            # selected-panel markers
-CSV = Path(__file__).resolve().parents[2] / "ars" / "integrity" / "source_data" / "full500_seed0_4_per_gene.csv"
+CSV = REPRO_ROOT / "04_figures" / "paper_figures" / "source_data" / "full500_per_gene_metrics.csv"
 
 
 def letter(ax, s):

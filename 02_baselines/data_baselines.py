@@ -1,6 +1,6 @@
 """Voxel-level features + targets for the baseline comparison, built on the LOCKED
 hemisphere-transfer folds so the baselines sit on EXACTLY the voxels/valid-mask/target the
-5-member ensemble was scored on (config.py + data.py copied verbatim from final_codes_modelling).
+5-member ensemble was scored on (shared target and fold implementation in this repository).
 
 One fold direction: train on one hemisphere's valid voxels, predict the other's. The 20-gene
 support-valid mask is identical across genes, so the voxel index set is gene-independent;
@@ -21,7 +21,7 @@ from scipy.ndimage import gaussian_gradient_magnitude, laplace, uniform_filter
 import config as C
 from data import load_mri, load_brain_mask, load_targets, _hemispheres
 
-TEXTURE_SIGMA = 1.0            # matches BottlenoseDolphin phase2 config
+TEXTURE_SIGMA = 1.0            # locked paper baseline
 TEXTURE_NEIGHBORHOOD = 3
 ALPHA_GRID = np.logspace(-2, 6, 50)   # RidgeCV alpha grid, matches phase2
 

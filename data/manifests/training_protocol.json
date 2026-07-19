@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "status": "reconstructed_from_retained_launch_records_and_frozen_source",
+  "artifact_manifest": {
+    "path": "data/manifests/paper_artifacts.json",
+    "sha256": "8d77179cf18681f0ef998a8cf1de0e68caf8aaa25bc8e281bcfd2ac3406d46e8"
+  },
+  "legacy_metadata_limitation": "The original per-seed metadata files predate the expanded provenance schema and contain only view, context, depth, seed, and mean test r. This record preserves the recovered launch protocol; future runs write the expanded metadata implemented in 03_models/train.py.",
+  "shared_protocol": {
+    "inputs": ["T2", "ADC", "DWI", "FA", "A0", "MTR"],
+    "view": "coronal",
+    "context_radius_slices": 4,
+    "input_channels": 54,
+    "depth": 2,
+    "base_channels": 48,
+    "dropout": {
+      "bottleneck": 0.05,
+      "96_channel_blocks": 0.025,
+      "48_channel_blocks": 0.0
+    },
+    "outer_folds": ["L2R", "R2L"],
+    "hemisphere_buffer_voxels_each_side": 5,
+    "inner_validation_fraction": 0.1,
+    "inner_validation_buffer_slices": 2,
+    "loss": "masked target-variance-weighted MSE; reciprocal target variance clipped at sd 1e-3 and normalized to mean 1",
+    "optimizer": "AdamW",
+    "learning_rate": 0.0003,
+    "weight_decay": 0.0001,
+    "batch_size": 8,
+    "maximum_epochs": 120,
+    "early_stopping_patience": 30,
+    "warmup_epochs": 5,
+    "cosine_minimum_learning_rate": 0.00001,
+    "augmentation": {
+      "rotation_degrees": 12.0,
+      "isotropic_scale_fraction": 0.1,
+      "translation_normalized_coordinates": 0.06,
+      "elastic_amplitude_voxels": 8.0,
+      "elastic_control_grid": [8, 8],
+      "multiplicative_bias_amplitude": 0.15,
+      "additive_bias_amplitude": 0.12,
+      "gaussian_noise_sd": 0.15,
+      "per_channel_scale_sd": 0.1,
+      "left_right_flip_probability": 0.5
+    },
+    "test_time_augmentation": "mean of original and left-right-flipped predictions",
+    "determinism": {
+      "python_numpy_torch_seeded": true,
+      "torch_deterministic_algorithms": true,
+      "cudnn_deterministic": true,
+      "tf32_disabled": true,
+      "cublas_workspace_config": ":4096:8"
+    }
+  },
+  "panels": {
+    "pilot20": {
+      "output_genes": 20,
+      "seeds": [0, 1, 2, 3, 4],
+      "target_store_sha256": "40b25e1dd4656a3bbc708bff6343a16e5b7ee29398770ab9941782deada27459",
+      "artifact_root": "data/artifacts/model_runs/pilot20"
+    },
+    "full500": {
+      "output_genes": 500,
+      "seeds": [0, 1, 2, 3, 4],
+      "target_store_sha256": "a8201d6cd5ab8509ac3d4417f25786dac95a58bc6b26453de9323abe5029d640",
+      "artifact_root": "data/artifacts/model_runs/full500",
+      "launch_record": "PANEL=full500 with no BATCH override; the frozen config default was 8"
+    }
+  }
+}

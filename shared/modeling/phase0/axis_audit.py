@@ -3,8 +3,8 @@
 
 Method:
   For each candidate axis (i=0, j=1, k=2) of the 50um annotation volume,
-  flip the volume along that axis and compute the Dice overlap of nonzero
-  region labels between original and flipped.  The axis with the highest
+  flip the volume along that axis and compute both exact-label Dice-style
+  overlap and binary brain-support Dice. The axis with the highest label
   symmetry score is the left-right axis.
 
   Also compute per-section MERFISH cell counts along x_ccf to confirm it
@@ -22,12 +22,21 @@ from modeling.shared.data_io import load_annotation_50um, load_ccf_coordinates
 
 
 def _dice_with_flip(vol: np.ndarray, axis: int) -> float:
-    """Dice overlap between *vol* and its flip along *axis*."""
+    """Exact-label Dice-style overlap between *vol* and its flip."""
     flipped = np.flip(vol, axis=axis)
     orig_mask = vol > 0
     flip_mask = flipped > 0
     match = (vol == flipped) & orig_mask & flip_mask
     return float(2 * match.sum()) / float(orig_mask.sum() + flip_mask.sum() + 1e-12)
+
+
+def _mask_dice_with_flip(vol: np.ndarray, axis: int) -> float:
+    """Dice overlap of binary nonzero support between *vol* and its flip."""
+    flipped = np.flip(vol, axis=axis)
+    orig_mask = vol > 0
+    flip_mask = flipped > 0
+    inter = (orig_mask & flip_mask).sum()
+    return float(2 * inter) / float(orig_mask.sum() + flip_mask.sum() + 1e-12)
 
 
 def _iou_with_flip(vol: np.ndarray, axis: int) -> float:
@@ -53,13 +62,17 @@ def run_axis_symmetry_audit() -> dict:
     results = {"shape": list(annotation.shape), "axes": []}
 
     for ax in range(3):
-        dice = _dice_with_flip(annotation, axis=ax)
+        label_dice = _dice_with_flip(annotation, axis=ax)
+        mask_dice = _mask_dice_with_flip(annotation, axis=ax)
         iou = _iou_with_flip(annotation, axis=ax)
-        print(f"  axis {ax} ({axis_names[ax]}):  Dice={dice:.4f}  IoU={iou:.4f}")
+        print(f"  axis {ax} ({axis_names[ax]}):  label Dice={label_dice:.4f}  "
+              f"mask Dice={mask_dice:.4f}  mask IoU={iou:.4f}")
         results["axes"].append({
             "axis_index": ax,
             "axis_label": axis_names[ax],
-            "dice_symmetry": round(dice, 6),
+            "dice_symmetry": round(label_dice, 6),
+            "label_dice_symmetry": round(label_dice, 6),
+            "mask_dice_symmetry": round(mask_dice, 6),
             "iou_symmetry": round(iou, 6),
         })
 
@@ -67,7 +80,7 @@ def run_axis_symmetry_audit() -> dict:
     results["lr_axis_index"] = best_ax["axis_index"]
     results["lr_axis_label"] = best_ax["axis_label"]
     print(f"\n  -> Best symmetry axis (L-R): axis {best_ax['axis_index']} "
-          f"({best_ax['axis_label']}), Dice={best_ax['dice_symmetry']:.4f}")
+          f"({best_ax['axis_label']}), label Dice={best_ax['dice_symmetry']:.4f}")
 
     del annotation
     return results

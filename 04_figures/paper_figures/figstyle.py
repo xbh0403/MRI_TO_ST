@@ -7,7 +7,7 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 
 REPO = Path(__file__).resolve().parent
-FIG_OUT = REPO.parent / "paper" / "figures"            # panels are written here
+FIG_OUT = REPO.parent / "generated" / "paper_panels"
 SRC = REPO / "source_data"                             # committed source-data CSVs
 
 mpl.rcParams.update({
@@ -40,7 +40,7 @@ SINGLE, DOUBLE = 89 * MM, 183 * MM      # column widths (inches)
 
 
 def save_panel(fig, name, dpi=600):
-    """Write SVG (primary) + PDF + PNG at >=600 dpi to paper/figures/."""
+    """Write SVG (primary) plus PDF and high-resolution PNG variants."""
     FIG_OUT.mkdir(parents=True, exist_ok=True)
     for ext in ("svg", "pdf", "png"):
         fig.savefig(FIG_OUT / f"{name}.{ext}", dpi=dpi, bbox_inches="tight", facecolor="white")

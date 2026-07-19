@@ -8,22 +8,27 @@ import os
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent
-WORKSPACE = REPO.parent                          # .../Marc/  (holds MRI/, data/, BottlenoseDolphin/)
-DATA_ROOT = Path(os.environ.get("DATA_ROOT", WORKSPACE / "data" / "ccfv3"))
+ROOT = REPO.parent
+LOCAL_DATA = ROOT / "data"
+DATA_ROOT = Path(os.environ.get("DATA_ROOT", LOCAL_DATA / "external" / "ccfv3"))
 
 # ---- raw inputs -----------------------------------------------------------------
-MRI_ZIP        = Path(os.environ.get("MRI_ZIP", WORKSPACE / "MRI" / "P56.zip"))
+MRI_ZIP        = Path(os.environ.get("MRI_ZIP", LOCAL_DATA / "external" / "mri" / "P56.zip"))
 H5AD           = DATA_ROOT / "merfish" / "expression" / "C57BL6J-638850-raw.h5ad"     # MERFISH, raw counts
+PROCESSED_H5AD = Path(os.environ.get(
+    "MERFISH_PROCESSED_H5AD",
+    DATA_ROOT / "merfish" / "expression" / "C57BL6J-638850-log2-002.h5ad",
+))
 CCF_CSV        = DATA_ROOT / "merfish" / "coords" / "abc_merfish_ccf_coordinates_joined.csv.gz"  # Allen cell->CCF join
 TEMPLATE_20UM  = DATA_ROOT / "mri" / "bridge" / "P56_CCFv3_20um.nii.gz"
 ANNOTATION_20UM = DATA_ROOT / "mri" / "bridge" / "P56_CCFv3_Annotation_20um.nii.gz"
-OUT_DIR        = Path(os.environ.get("OUT_DIR", REPO / "out"))                         # where target_store.h5 is written
+OUT_DIR        = Path(os.environ.get("OUT_DIR", LOCAL_DATA / "derived" / "targets"))
 
 # ---- grid -----------------------------------------------------------------------
 VOXEL_20UM, VOXEL_50UM = 0.02, 0.05              # mm
 SHAPE_50UM = (256, 182, 360)                     # (i=LR=z_ccf, j=DV=y_ccf, k=AP=x_ccf)
 # CCF coordinate convention: (z_ccf, y_ccf, x_ccf) -> (i, j, k).
-#   axis 0 (z_ccf) = left-right (bilaterally symmetric; annotation flip Dice 0.935)
+#   axis 0 (z_ccf) = left-right (flip label Dice 0.824; brain-support Dice 0.989)
 #   axis 1 (y_ccf) = dorsal-ventral
 #   axis 2 (x_ccf) = anterior-posterior (coronal sectioning axis; within-section std 0.176 mm)
 
@@ -52,3 +57,9 @@ PILOT20 = ["Gda", "Gpr88", "Bcl11b", "Ccn3", "Lmo3", "Pvalb", "Drd1", "Ptk2b", "
 SMASH_N_SURROGATES = 1000
 SMASH_KNN = 1500
 SMASH_SEED = 0
+SMASH_NS = 500
+SMASH_PV = 70
+SMASH_MIN_CELLS_PER_BIN = 10
+SMASH_OUT_DIR = Path(os.environ.get(
+    "SMASH_OUT_DIR", LOCAL_DATA / "artifacts" / "brainsmash"
+))

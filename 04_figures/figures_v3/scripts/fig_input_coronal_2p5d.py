@@ -17,9 +17,11 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
-REPO_ROOT = Path(__file__).resolve().parents[4] / "BottlenoseDolphin"
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+from repo_paths import REPRO_ROOT
+
+SHARED = REPRO_ROOT / "shared"
+if str(SHARED) not in sys.path:
+    sys.path.insert(0, str(SHARED))
 from modeling.phase3.phase3_data import load_brain_mask_slices, build_hemisphere_region_masks  # noqa: E402
 
 plt.rcParams.update({

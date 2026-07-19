@@ -12,9 +12,11 @@ import numpy as np
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 
-REPO_ROOT = Path(__file__).resolve().parents[4] / "BottlenoseDolphin"
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+from repo_paths import REPRO_ROOT
+
+SHARED = REPRO_ROOT / "shared"
+if str(SHARED) not in sys.path:
+    sys.path.insert(0, str(SHARED))
 from modeling.shared.config import MRI_CONTRASTS_NO_TEMPLATE, VOXEL_50UM      # noqa: E402
 from modeling.shared.data_io import load_annotation_50um, load_mri_contrast   # noqa: E402
 

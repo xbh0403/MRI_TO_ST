@@ -16,15 +16,17 @@ mpl.use("Agg")
 import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d import Axes3D  # noqa: F401
 
-ROOT = Path(__file__).resolve().parents[4]                       # .../Marc
-for p in (ROOT / "final_codes_modelling", ROOT / "BottlenoseDolphin"):
+from repo_paths import REPRO_ROOT
+
+ROOT = REPRO_ROOT
+for p in (ROOT / "03_models", ROOT / "shared"):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
-import config as C                                                # noqa: E402  (final_codes_modelling)
+import config as C                                                # noqa: E402
 from evaluate import _keys                                        # noqa: E402
 from modeling.shared.data_io import load_annotation_50um          # noqa: E402
 
-SRC = ROOT / "final_figures" / "source_data"
+SRC = ROOT / "04_figures" / "paper_figures" / "source_data"
 PGR = pd.read_csv(SRC / "per_gene_metrics.csv").set_index("gene")["r"]
 DV_N, AP_N, VOX = C.DV_N, C.AP_N, 0.05
 MEMBERS = [(str(C.RUNS / t), v) for (v, c, s, t) in C.ensemble_members()]

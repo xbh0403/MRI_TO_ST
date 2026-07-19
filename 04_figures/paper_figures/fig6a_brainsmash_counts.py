@@ -1,7 +1,7 @@
 """Fig 6a — Per-MRI-channel BrainSMASH significant-gene counts, naive vs corrected.
 
 Paired horizontal bars per contrast: naive spatial-autocorrelation-blind FDR (lighter)
-vs variogram-corrected (saturated). A0/DWI/T2 survive (WARM); ADC/FA/MTR/Template
+vs variogram-corrected (saturated). A0/DWI/T2 survive (WARM); ADC/FA/MTR
 collapse to zero (NEUTRAL grey). Shows the mass collapse when the null respects the
 brain's spatial autocorrelation.
 """
@@ -81,7 +81,7 @@ ax.legend(handles=handles, loc="center right", bbox_to_anchor=(1.0, 0.36),
           borderpad=0.4, labelspacing=0.4)
 
 panel_tag(ax, "a")
-stats_note(fig, "500 genes × 7 channels; BrainSMASH variogram null, "
+stats_note(fig, f"500 genes × {n} MRI channels; BrainSMASH variogram null, "
                 "Benjamini–Hochberg within-channel FDR q<0.05")
 
 fig.tight_layout()

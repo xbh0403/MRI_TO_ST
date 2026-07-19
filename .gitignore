@@ -1,6 +1,14 @@
 # Python
 __pycache__/
 *.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.pt
+*.pth
+*.ckpt
 *.egg-info/
 .ipynb_checkpoints/
 .DS_Store
@@ -20,6 +28,23 @@ logs/
 *.nii
 *.nii.gz
 target_store*.h5
+
+# Repo-local staging area used by the reproducibility workflow. Keep copied raw
+# data, weights, predictions, caches and other large artifacts local; retain the
+# compact integrity manifests in git.
+data/external/
+data/derived/
+data/artifacts/
+!data/manifests/
+!data/manifests/**
+04_figures/generated/
+
+# Local manuscript, review and release-packaging material
+/paper/
+/CITATION.cff
+/RELEASE_CHECKLIST.md
+/scripts/package_paper_assets.py
+/04_figures/paper_figures/make_supplement.py
 
 # LaTeX build artifacts
 paper/**/*.aux

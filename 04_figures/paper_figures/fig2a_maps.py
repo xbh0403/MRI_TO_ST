@@ -15,8 +15,9 @@ from figstyle import REPO, SRC, SEQ, save_panel, stats_note
 # official per-gene r (per-fold-averaged, matches Table 1 / Fig 2b) — not a pooled recompute
 PGR = pd.read_csv(SRC / "per_gene_metrics.csv").set_index("gene")["r"]
 
-FCM = REPO.parent / "final_codes_modelling"
-sys.path.insert(0, str(FCM))
+ROOT = REPO.parents[1]
+sys.path.insert(0, str(ROOT / "03_models"))
+sys.path.insert(0, str(ROOT / "shared"))
 import config as C
 from evaluate import _keys
 

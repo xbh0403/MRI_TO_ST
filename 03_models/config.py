@@ -1,14 +1,16 @@
-"""Paths, constants, and the 30-member ensemble spec. Single source of truth."""
+"""Locked 5-member MRI-only model configuration."""
 import os
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent
-WORKSPACE = REPO.parent                      # .../Marc/  (holds MRI/, data/, BottlenoseDolphin/)
+ROOT = REPO.parent
+LOCAL_DATA = ROOT / "data"
 
 # Data (reachable as siblings; override with env vars if relocated).
-MRI_ZIP      = Path(os.environ.get("MRI_ZIP",      WORKSPACE / "MRI" / "P56.zip"))
+MRI_ZIP      = Path(os.environ.get("MRI_ZIP", LOCAL_DATA / "external" / "mri" / "P56.zip"))
 BRAIN_MASK   = REPO / "data" / "brain_mask_50um.npy"     # bundled (annotation>0 at 50um)
-_TARGETS_DIR = WORKSPACE / "BottlenoseDolphin" / "outputs" / "modeling" / "targets"
+_TARGETS_DIR = LOCAL_DATA / "derived" / "targets"
+_RUNS_ROOT = LOCAL_DATA / "artifacts" / "model_runs"
 # TARGET_STORE and RUNS are panel-dependent (see the PANEL block below).
 
 # Grid: 50 um, (LR, DV, AP).
@@ -35,14 +37,15 @@ if PANEL == "full500":
     import json
     GENES = json.loads((REPO / "data" / "genes_full500.json").read_text())
     _DEFAULT_STORE = _TARGETS_DIR / "target_store_full500.h5"
-    RUNS = REPO / "runs_full500"
+    _DEFAULT_RUNS = _RUNS_ROOT / "full500"
 elif PANEL == "pilot20":
     GENES = _PILOT20
     _DEFAULT_STORE = _TARGETS_DIR / "target_store.h5"
-    RUNS = REPO / "runs"
+    _DEFAULT_RUNS = _RUNS_ROOT / "pilot20"
 else:
     raise ValueError(f"unknown PANEL {PANEL!r} (use pilot20 or full500)")
 TARGET_STORE = Path(os.environ.get("TARGET_STORE", _DEFAULT_STORE))
+RUNS = Path(os.environ.get("RUNS_DIR", _DEFAULT_RUNS))
 
 # Leakage-free hemisphere-transfer split + inner validation block.
 HEMI_BUFFER = 5            # voxels excluded on each side of the midline
@@ -62,11 +65,9 @@ AUG = dict(max_rot=12.0, max_scale=0.10, max_trans=0.06, elastic_alpha=8.0,
 
 # ---- Locked model: 5-member seed ensemble of one depth-2 coronal 2.5D U-Net ----
 # A single config — coronal slices, +-4-slice (2.5D) context, depth-2 GroupNorm U-Net —
-# trained under 5 seeds with a PER-GENE-STANDARDIZED loss (each gene weighted 1/sigma_g^2 so
-# low-abundance genes aren't crowded out; see train.py) and averaged. On the FROZEN majority-vote
-# target lineage (2,707,777 cells; ../archive_old_lineage/FROZEN_lineage.sha256), held-out
-# hemisphere-transfer test r = 0.610 (raw R2 = 0.279, 20/20 genes positive).
-# Frozen seed set = 0-4. Seeds 42-46 (an unlucky draw, r=0.601, seed-44 L2R low) are archived.
+# trained under 5 seeds with a PER-GENE-STANDARDIZED loss (each gene weighted
+# 1/sigma_g^2 so low-abundance genes are not crowded out; see train.py) and
+# averaged. The frozen seed set reported by the paper is 0--4.
 VIEW, CONTEXT, DEPTH = "coronal", 4, 2
 SEEDS = [0, 1, 2, 3, 4]
 
@@ -76,3 +77,8 @@ def tag(seed):
 def ensemble_members():
     """(view, context, seed, tag) for the 5 locked members."""
     return [(VIEW, CONTEXT, s, tag(s)) for s in SEEDS]
+
+EXPECTED = {
+    "pilot20": {"mean_r": 0.610, "median_r": 0.624, "mean_R2": 0.279, "r_pos": 20, "R2_pos": 20},
+    "full500": {"mean_r": 0.239, "median_r": 0.231, "mean_R2": -0.001, "r_pos": 481, "R2_pos": 259},
+}[PANEL]

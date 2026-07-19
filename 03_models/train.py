@@ -2,10 +2,10 @@
 U-Net. Saves the model WEIGHTS (best_model_fold{L2R,R2L}.pt) plus held-out predictions
 (for evaluate.py) and training-hemisphere predictions (for calibrate.py).
 
-    python train.py --seed 42
+    python train.py --seed 0
 Repeats for the 5 seeds via run_all.sh. View/context/depth/recipe are fixed in config.py.
 """
-import argparse, json, math
+import argparse, hashlib, json, math, platform, subprocess, sys
 import numpy as np
 import torch
 from torch.utils.data import DataLoader
@@ -28,6 +28,25 @@ def set_seed(seed):
     if torch.cuda.is_available():                       # full FP32 (no TF32) for reproducibility
         torch.backends.cuda.matmul.allow_tf32 = False
         torch.backends.cudnn.allow_tf32 = False
+
+
+def _manifest_asset(asset_id):
+    path = C.ROOT / "data" / "manifests" / "paper_inputs.json"
+    if not path.is_file():
+        return None
+    assets = {x["id"]: x for x in json.loads(path.read_text())["assets"]}
+    asset = assets.get(asset_id)
+    if asset is None:
+        return None
+    return {k: asset.get(k) for k in ("id", "size_bytes", "sha256")}
+
+
+def _git_commit():
+    result = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=C.ROOT, text=True,
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False,
+    )
+    return result.stdout.strip() if result.returncode == 0 else None
 
 
 def masked_mse(pred, target, mask):
@@ -110,7 +129,7 @@ def train_fold(side, device, out_dir):
         return float(1e-5 / C.LR + (1 - 1e-5 / C.LR) * 0.5 * (1 + math.cos(math.pi * t)))
 
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_lambda)
-    best_state, best_val, patience = None, float("inf"), C.PATIENCE
+    best_state, best_val, best_epoch, patience = None, float("inf"), 0, C.PATIENCE
     for epoch in range(1, C.EPOCHS + 1):
         model.train()
         for x, y, mask, input_support in loader:
@@ -124,7 +143,9 @@ def train_fold(side, device, out_dir):
         with torch.no_grad():
             vl = float(masked_mse_weighted(model(vx.to(device)), vy.to(device), vm.to(device), wg))
         if vl < best_val - 1e-8:
-            best_val, best_state, patience = vl, {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}, C.PATIENCE
+            best_val, best_epoch = vl, epoch
+            best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+            patience = C.PATIENCE
         else:
             patience -= 1
             if patience <= 0:
@@ -135,20 +156,23 @@ def train_fold(side, device, out_dir):
                           fold.test_slice_k, fold.fold_id, device, out_dir, flip_dim=flip_dim)   # test
     infer_and_save(model, fold.train_x, fold.train_y, fold.train_mask,
                    fold.train_slice_k, f"{fold.fold_id}_train", device, out_dir, flip_dim=flip_dim)  # calib
-    return rows
+    return rows, {"best_epoch": best_epoch, "best_validation_loss": best_val,
+                  "epochs_completed": epoch}
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--seed", type=int, default=C.SEEDS[0])
     a = ap.parse_args()
     set_seed(a.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     out_dir = C.RUNS / C.tag(a.seed); out_dir.mkdir(parents=True, exist_ok=True)
-    rows = []
+    rows, fold_provenance = [], {}
     for fid, side in [("L2R", "left"), ("R2L", "right")]:
         print(f"[{out_dir.name}] fold {fid} (train {side})", flush=True)
-        rows += [(fid, *r) for r in train_fold(side, device, out_dir)]
+        fold_rows, fold_info = train_fold(side, device, out_dir)
+        rows += [(fid, *r) for r in fold_rows]
+        fold_provenance[fid] = fold_info
     import csv
     with open(out_dir / "results.csv", "w", newline="") as fh:
         w = csv.writer(fh); w.writerow(["fold", "gene", "n_test", "r", "R2"]); w.writerows(rows)
@@ -156,8 +180,45 @@ def main():
     for _, gene, _, r, _ in rows:
         per_gene.setdefault(gene, []).append(r)
     mean_r = float(np.mean([np.mean(v) for v in per_gene.values()]))
-    (out_dir / "metadata.json").write_text(json.dumps(
-        {"view": C.VIEW, "context": C.CONTEXT, "depth": C.DEPTH, "seed": a.seed, "mean_test_r": mean_r}, indent=2))
+    genes_hash = hashlib.sha256(
+        json.dumps(list(C.GENES), separators=(",", ":")).encode()
+    ).hexdigest()
+    metadata = {
+        "schema_version": 2,
+        "panel": C.PANEL,
+        "genes": list(C.GENES),
+        "gene_order_sha256": genes_hash,
+        "view": C.VIEW, "context": C.CONTEXT, "depth": C.DEPTH,
+        "seed": a.seed, "mean_test_r": mean_r,
+        "inputs": {
+            "target_store": _manifest_asset(
+                "target_store_full500" if C.PANEL == "full500" else "target_store_selected20"
+            ),
+            "mri_archive": _manifest_asset("p56_mri_archive"),
+        },
+        "model": {"base_channels": C.BASE_CHANNELS, "dropout": C.DROPOUT,
+                  "input_channels": len(C.CONTRASTS) * (2 * C.CONTEXT + 1),
+                  "output_channels": len(C.GENES)},
+        "optimization": {
+            "epochs": C.EPOCHS, "patience": C.PATIENCE, "batch_size": C.BATCH,
+            "learning_rate": C.LR, "weight_decay": C.WEIGHT_DECAY,
+            "loss": "per-gene inverse-variance-weighted masked MSE",
+        },
+        "augmentation": C.AUG,
+        "split": {"hemisphere_buffer": C.HEMI_BUFFER,
+                  "validation_fraction": C.VAL_FRACTION,
+                  "validation_buffer_slices": C.VAL_BUFFER_SLICES},
+        "folds": fold_provenance,
+        "runtime": {
+            "python": sys.version, "numpy": np.__version__, "torch": torch.__version__,
+            "cuda_runtime": torch.version.cuda,
+            "cudnn": torch.backends.cudnn.version(),
+            "device": str(device),
+            "gpu": torch.cuda.get_device_name(device) if device.type == "cuda" else None,
+            "platform": platform.platform(), "git_commit": _git_commit(),
+        },
+    }
+    (out_dir / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
     print(f"[{out_dir.name}] mean test r = {mean_r:.4f}", flush=True)
 
 

@@ -1,104 +1,162 @@
-# Predicting MERFISH spatial transcriptomics from multi‑parametric MRI in the mouse brain
+# MRI-conditioned spatial transcriptomics in the mouse brain
 
-Reproducible code for the manuscript **“Predicting spatial transcriptomics (MERFISH) from
-multi‑parametric MRI in the mouse brain”** (`paper/MRI_ST_NSR/`). The pipeline co‑registers
-MERFISH cells and 6 MRI contrasts in the Allen **CCFv3** coordinate space, builds voxel‑wise
-gene‑expression targets, and trains models to predict expression from MRI under a strictly
-**leakage‑free hemisphere‑transfer** protocol.
+Reproducibility repository for the manuscript “Multiparametric MRI encodes
+spatial information predictive of gene-expression topography in the mouse
+brain.”
 
-> **Cross‑specimen by design.** The MERFISH transcriptomics and the MRI are **different mouse
-> brains**, bridged only through the shared CCFv3 atlas. Every prediction is *atlas‑mediated,
-> cross‑specimen* inference — MRI from a reference brain forecasting the molecular pattern of a
-> separate MERFISH brain registered into the same space. Nothing here is same‑animal registration.
+The release reconstructs atlas-aligned MERFISH targets, fits input-matched
+MRI-only baselines, trains the locked seed-0--4 coronal 2.5D U-Net for the
+selected 20-gene and targeted 500-gene panels, evaluates reciprocal hemisphere
+transfer, reproduces the separate BrainSMASH association screen, and regenerates
+the numerical figure panels.
 
-## Headline result (locked model)
+The MRI templates and MERFISH specimen come from different sources. CCFv3
+provides atlas correspondence; this is not same-animal registration or
+independent-animal validation.
 
-5‑member, single‑config **depth‑2 coronal 2.5D U‑Net** ensemble (seeds 0–4), per‑gene‑standardized
-loss, evaluated on the held‑out hemisphere (L2R + R2L folds), 20 region‑marker genes:
+## Frozen paper results
 
-| metric | value |
+| analysis | result |
 |---|---|
-| panel mean Pearson **r** (spatial pattern) | **0.610** (median 0.624) |
-| panel mean raw **R²** (uncalibrated) | **+0.279** (20/20 genes > 0) |
-| per‑gene calibration ceiling (r²) | 0.378 |
+| selected 20-gene ensemble | mean r 0.610; raw R² 0.279; 20/20 genes with R² > 0 |
+| MRI-only pointwise ridge | mean r 0.228; R² -0.040 |
+| MRI-only texture ridge | mean r 0.286; R² -0.018 |
+| targeted 500-gene ensemble | mean r 0.239; 481/500 r > 0; mean R² -0.001; 259/500 R² > 0 |
+| BrainSMASH, six MRI channels | 3,000 tests over 37,710 bins; 2,211 naive and 143 corrected within-channel positives |
 
-**Baselines (same protocol):** global mean 0.000 / −0.083 · pointwise ridge (6 contrasts)
-0.228 / −0.040 · ridge + texture 0.286 / −0.018 · template ridge 0.065 / −0.075 · MRI + template
-0.249 / −0.031 · **region‑identity mean 0.534 / +0.129** · **ensemble 0.610 / +0.279**.
+Template intensity and CCF region identity are not prediction inputs and are not
+primary comparators. Optional baseline diagnostics that use them require
+--include-diagnostics and are kept outside the paper comparison.
 
-**Full 500‑gene panel (breadth):** 481/500 genes have r > 0 (mean 0.239 / median 0.231); raw R² ≈ 0
-on average with 259/500 > 0 — MRI captures spatial *topography* far more consistently than absolute
-*magnitude*.
+## Start here
 
-## Repository layout
+Create the tested direct-dependency environment:
 
-```
-MRI_ST_repro/
-├── 01_exploration/      data prep: load/register MERFISH + MRI → CCFv3, build voxel targets,
-│                        BrainSMASH spatial‑autocorrelation null   (Methods, "before modeling")
-├── 02_baselines/        Table‑2 baselines under the exact locked protocol
-│                        (+ bundled 50 µm brain_mask / annotation / template arrays)
-├── 03_models/           the locked 5‑seed depth‑2 2.5D U‑Net ensemble
-│                        (train.py / evaluate.py / calibrate.py / model.py + bundled brain mask)
-├── 04_figures/
-│   ├── paper_figures/   final_figures: committed source‑data CSVs + panel scripts (fig2a … fig6)
-│   └── figures_v3/      figures_2: Fig 1/2/3 scripts, brain‑thumbnail assets, rendered figures
-├── shared/modeling/     shared package the figure scripts import (modeling.shared, modeling.phaseN)
-├── paper/MRI_ST_NSR/    manuscript LaTeX source + compiled PDF
-├── data/                external‑data pointers (see data/README.md)
-├── requirements.txt · environment.yml · .gitignore
-```
+    conda env create -f environment.yml
+    conda activate mri2st
 
-Each component has its **own `README.md`** with the exact commands and results.
+On a clean clone, run all checks backed by tracked compact sources:
 
-## Environment
+    make verify-offline
 
-```bash
-conda env create -f environment.yml && conda activate mri2st     # or: pip install -r requirements.txt
-```
-Core deps: `numpy pandas scipy matplotlib h5py nibabel torch>=2.0` (+ `brainsmash` for the
-exploration null). The original working environment is the conda env `cse291g`.
+After staging the frozen local data described below, add exact core-input hash
+and schema verification:
 
-## Data (not in the repo)
+    make verify
 
-The raw assets total ~30 GB and live outside git; the code reads them through **environment
-variables** (with workspace‑relative fallbacks). See **`data/README.md`** for the expected layout
-and how to obtain them (Allen Brain Cell Atlas MERFISH + DevCCF/CCFv3 MRI). Set, e.g.:
+The compact evaluator tables used by the manuscript are tracked, so
+``make verify-offline``, ``make verify-results`` and CI do not require GPUs or
+restricted raw data.
 
-```bash
-export DATA_ROOT=/path/to/data/ccfv3          # MERFISH h5ad/coords + CCFv3 template/annotation
-export MRI_ZIP=/path/to/MRI/P56.zip           # 6 MRI contrasts (T2 ADC DWI FA A0 MTR)
-export TARGET_STORE=/path/to/target_store.h5  # voxel targets built by 01_exploration
-```
-The **small derived arrays** the baselines/model need (`brain_mask_50um.npy`, `annotation_50um.npy`,
-`template_50um.npy`, gene lists) are **bundled** under each component's `data/`, so 02/03 run without
-the 30 GB raw data. Only rebuilding the voxel targets from scratch (01) requires the raw MERFISH+MRI.
+## Local data
 
-## Reproduce, end to end
+Large inputs and artifacts are staged under data/ and explicitly gitignored:
 
-```bash
-# 1. Data prep — register MERFISH+MRI to CCFv3 and build the voxel target store  (needs raw data)
-cd 01_exploration && python build_targets.py            # + gene_selection.py, brainsmash_corr.py
+    data/
+      external/                 raw Allen/CCF/DevCCF inputs
+      derived/targets/          frozen 20- and 500-gene target stores and caches
+      artifacts/model_runs/     weights and saved predictions
+      artifacts/baselines/      fitted baseline weights and predictions
+      artifacts/brainsmash/     association caches and results
+      manifests/                tracked paths, sizes, hashes and provenance
 
-# 2. Baselines (self‑contained via bundled arrays)
-cd ../02_baselines && python run_baselines.py
+This working copy already contains local copies. They will not appear in git
+status. Run:
 
-# 3. Locked model — train the 5 seeds and evaluate on the held‑out hemisphere
-cd ../03_models && bash run_all.sh                       # train.py → evaluate.py → calibrate.py
+    make verify-data
+    make verify-data-all
 
-# 4. Figures — source data + panels
-cd ../04_figures/paper_figures && python make_source_data.py && python fig2a_maps.py   # etc.
-cd ../figures_v3/scripts && python fig_hemisphere_transfer.py --out ../figs/fig1/hemisphere_transfer.png
-```
-Run each component's tests where present (`03_models/test_*.py`). The figure scripts in
-`figures_v3/` import the shared package — add it to the path: `export PYTHONPATH=$PWD/shared:$PYTHONPATH`.
+The first hashes the frozen modeling inputs. The second also checks the raw
+target-building and processed BrainSMASH inputs. See data/README.md.
 
-## Frozen lineage
+## Exact workflow
 
-Targets are frozen to the **majority‑vote** CCFv3 annotation (2,707,777 in‑brain cells; 253,580
-valid voxels/gene) and the frozen input set is SHA‑256 hashed; the locked ensemble is **seeds 0–4**.
-See `03_models/README.md` for the manifest and the archived earlier lineages.
+The commands below are intentionally separated by cost. Full training and
+BrainSMASH are never launched by make verify.
 
-## Citation
+Target construction, using the production cell_label join:
 
-See `paper/MRI_ST_NSR/` (LaTeX + PDF). Please cite the manuscript when using this code.
+    make targets20
+    make targets500
+    make cache500
+
+The 500-gene cache expands the compressed target arrays to approximately 42 GB
+so multiple workers share memory-mapped pages instead of independently
+decompressing the HDF5 store.
+
+MRI-only baselines:
+
+    make baselines
+
+Locked models:
+
+    make train20 NGPU=4
+    make train500 NGPU=4
+
+The default NGPU is one. The manuscript runs used four A100 40-GB GPUs. Set
+BATCH for the 500-output model if memory differs.
+
+The frozen launch protocol used batch size 8 for both panels. See
+``data/manifests/training_protocol.json`` for the reconstructed launch record,
+the exact software/GPU capture, and the legacy-metadata limitation.
+
+Re-evaluate already staged predictions without retraining:
+
+    make evaluate20
+    make evaluate500
+    make verify-lineage
+
+The lineage gate performs 1,210 exact array comparisons across 24 files. Of
+these, 810 compare the dedicated and targeted-panel models across every seed,
+fold and shared gene; 400 additionally assert that the MRI-only baselines use
+the same held-out coordinates and targets as the neural models.
+
+BrainSMASH uses the distinct Allen processed-log2 cell-mean endpoint described
+in Methods, not the model's smoothed pseudobulk target:
+
+    make association-preflight
+    make association NWORKERS=64
+
+The preflight reconstructs bins and naive correlations. The full target is
+500 genes x 1,000 spatial surrogates and is computationally expensive.
+
+Figure source data and runnable quantitative panels:
+
+    make source-data
+    make figures
+
+The three final main composites, component scripts and exact compact CSV
+sources are under `04_figures`. The final layouts were assembled from the
+reproducible panels and retained as frozen visual artifacts; see
+`04_figures/README.md` for the tracked-versus-regenerated contract. The
+manuscript and journal-submission package are maintained separately.
+
+## Repository map
+
+| path | paper role |
+|---|---|
+| 01_exploration | target-builder entry point, gene-selection audit, processed-log2 BrainSMASH |
+| shared/modeling/phase1 | production cell-ID join, sufficient statistics, smoothing and target-store schema |
+| 02_baselines | no-input null and paper MRI-only ridge comparators |
+| 03_models | locked 20-/500-output U-Net, caching, training, evaluation and calibration |
+| 04_figures | compact source data and figure component scripts |
+| scripts | failing data/result gates and synthetic model smoke test |
+
+## Reproducibility contract
+
+- Seeds are 0, 1, 2, 3 and 4.
+- Both outer directions are scored separately, then metrics are averaged per
+  gene across directions and finally across genes.
+- Target and truth gene order are validated before model loading.
+- The model evaluator verifies saved truth equality across ensemble members and
+  writes per-fold/per-gene CSV plus JSON summary.
+- Expected-result checks use a 0.002 numerical tolerance; positive-count claims
+  are exact.
+- GPU bitwise identity is not promised across different CUDA hardware, but the
+  reported aggregate metrics must remain within the declared tolerance.
+
+## Release status
+
+The manuscript, submission package and owner-only release notes are maintained
+outside this code repository. A code license and persistent archive identifier
+still require repository-owner decisions before a public archival release.

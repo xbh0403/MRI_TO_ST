@@ -1,7 +1,7 @@
 """U-Net architecture schematic for the locked model, drawn in the 3D-slab (PlotNeuralNet)
 style of Sci Rep 41598-025-20957 Fig 2, recoloured with a macaron pastel palette.
 
-Real numbers from final_codes_modelling/{model.py, config.py, data.py}:
+Real numbers from the locked implementation in ``03_models``:
   depth-2 2.5D U-Net, base=48, 3x3 conv + GroupNorm(8) + ReLU, MaxPool2 ↓ / ConvTranspose2 ↑,
   copy-&-concat skips, 1x1 head. Input = 6 MRI contrasts x 9 coronal slices (+-4 ctx) = 54 ch;
   output = 20 genes. Trained under 5 seeds and averaged.

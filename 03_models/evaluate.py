@@ -1,11 +1,14 @@
-"""Aggregate the 30 members into the headline ensemble and report per-gene r / R2.
+"""Aggregate the five locked members and persist the paper evaluation tables.
 
 Members are aligned in 3D by absolute CCF voxel id (recovered from each view's saved
 coords), averaged at the voxel intersection covered by ALL members, per fold, then
 fold-averaged. Reported values describe the prediction artifacts currently in ``runs/``.
 
-    python evaluate.py                 # canonical 30-member ensemble
+    PANEL=pilot20 python evaluate.py
+    PANEL=full500 python evaluate.py
 """
+import csv
+import json
 from pathlib import Path
 import numpy as np
 import config as C
@@ -52,28 +55,60 @@ def align(members, fold, suffix=""):
         if inter.size == 0:
             out[g] = (np.array([]), np.array([])); continue
         psum = np.zeros(inter.size)
-        for ks, ps, _ in km:
-            psum += ps[np.searchsorted(ks, inter)]
-        k0, _, t0 = km[0]
-        out[g] = (t0[np.searchsorted(k0, inter)], psum / n)
+        truth = None
+        for ks, ps, ts in km:
+            take = np.searchsorted(ks, inter)
+            psum += ps[take]
+            member_truth = ts[take]
+            if truth is None:
+                truth = member_truth
+            elif not np.array_equal(truth, member_truth):
+                raise RuntimeError(f"saved truth mismatch across ensemble members: fold={fold}, gene={g}")
+        out[g] = (truth, psum / n)
     return out
 
 
-def ensemble(members):
-    """Average predictions across members per fold, then fold-average. Returns {r}, {R2}."""
-    per_r = {g: [] for g in C.GENES}; per_r2 = {g: [] for g in C.GENES}
+def ensemble_rows(members):
+    """Return one machine-readable row per gene, including both outer folds."""
+    metrics = {g: {} for g in C.GENES}
     for fold in FOLDS:
         al = align(members, fold, "")
         for g in C.GENES:
-            r, r2 = compute_metrics(*al[g])
-            per_r[g].append(r); per_r2[g].append(r2)
-    return ({g: float(np.mean(v)) for g, v in per_r.items()},
-            {g: float(np.mean(v)) for g, v in per_r2.items()})
+            t, p = al[g]
+            r, r2 = compute_metrics(t, p)
+            metrics[g][fold] = {"n": int(len(t)), "r": r, "r2": r2}
+    selected = set(C._PILOT20)
+    rows = []
+    for g in C.GENES:
+        left, right = metrics[g]["L2R"], metrics[g]["R2L"]
+        rows.append({
+            "gene": g,
+            "selected_panel_gene": int(g in selected),
+            "l2r_n": left["n"], "l2r_r": left["r"], "l2r_r2": left["r2"],
+            "r2l_n": right["n"], "r2l_r": right["r"], "r2l_r2": right["r2"],
+            "fold_mean_r": float(np.mean([left["r"], right["r"]])),
+            "fold_mean_r2": float(np.mean([left["r2"], right["r2"]])),
+        })
+    return rows
+
+
+def ensemble(members):
+    """Compatibility API returning per-gene fold-mean r and R2 dictionaries."""
+    rows = ensemble_rows(members)
+    return ({x["gene"]: x["fold_mean_r"] for x in rows},
+            {x["gene"]: x["fold_mean_r2"] for x in rows})
 
 
 def main():
     members = [(str(C.RUNS / t), v) for (v, c, s, t) in C.ensemble_members()]
-    r, r2 = ensemble(members)
+    missing = [Path(d) for d, _ in members
+               if not (Path(d) / "preds_foldL2R.npz").exists()
+               or not (Path(d) / "preds_foldR2L.npz").exists()]
+    if missing:
+        raise FileNotFoundError("missing ensemble prediction directories: " + ", ".join(map(str, missing)))
+    rows = ensemble_rows(members)
+    r = {x["gene"]: x["fold_mean_r"] for x in rows}
+    r2 = {x["gene"]: x["fold_mean_r2"] for x in rows}
     order = sorted(C.GENES, key=lambda g: -r[g])
     print(f"=== {len(members)}-member seed ensemble (depth-2 coronal ctx4) ===")
     print(f"{'gene':16s} {'r':>7s} {'R2':>7s}")
@@ -84,6 +119,27 @@ def main():
     print(f"{'PANEL mean':16s} {rv.mean():7.3f} {r2v.mean():7.3f}")
     print(f"{'PANEL median':16s} {np.median(rv):7.3f} {np.median(r2v):7.3f}")
     print(f"R2>0: {int((r2v > 0).sum())}/{len(r2v)}")
+    C.RUNS.mkdir(parents=True, exist_ok=True)
+    out_csv = C.RUNS / "ensemble_per_gene.csv"
+    with out_csv.open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    summary = {
+        "panel": C.PANEL,
+        "members": len(members),
+        "seeds": C.SEEDS,
+        "n_genes": len(rows),
+        "mean_r": float(rv.mean()),
+        "median_r": float(np.median(rv)),
+        "mean_R2": float(r2v.mean()),
+        "median_R2": float(np.median(r2v)),
+        "r_positive": int((rv > 0).sum()),
+        "R2_positive": int((r2v > 0).sum()),
+    }
+    (C.RUNS / "ensemble_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    print(f"wrote {out_csv}")
+    print(f"wrote {C.RUNS / 'ensemble_summary.json'}")
 
 
 if __name__ == "__main__":

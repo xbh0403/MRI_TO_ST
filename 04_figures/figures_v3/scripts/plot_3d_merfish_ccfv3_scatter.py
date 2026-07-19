@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """3D CCFv3 overlay of the template shell and MERFISH points by section.
 
-This is a project-local copy of the older homework 3D registration scatter plot,
-adapted to the active data layout under ``data/ccfv3`` and
-``BottlenoseDolphin/outputs/exploration``.
+This is a project-local copy of the older 3D registration scatter plot, adapted to
+the reproducibility repository's configured ``data`` and exploration-output paths.
 """
 
 from __future__ import annotations
@@ -17,9 +16,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-REPO_ROOT = Path(__file__).resolve().parents[4] / "BottlenoseDolphin"   # copied to Marc/paper/v3/figures_2/scripts/
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+from repo_paths import REPRO_ROOT
+
+SHARED = REPRO_ROOT / "shared"
+if str(SHARED) not in sys.path:
+    sys.path.insert(0, str(SHARED))
 
 from modeling.shared.config import ANNOTATION_20UM, CCF_CSV, TEMPLATE_20UM
 from modeling.shared.data_io import read_nifti_gz
@@ -134,7 +135,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--out",
         type=Path,
-        default=REPO_ROOT / "outputs" / "exploration" / "MERFISH" / "registration_3d_ccfv3_merfish_sections.png",
+        default=REPRO_ROOT / "outputs" / "exploration" / "MERFISH" / "registration_3d_ccfv3_merfish_sections.png",
     )
     return parser.parse_args()
 

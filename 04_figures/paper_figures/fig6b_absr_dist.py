@@ -1,7 +1,4 @@
-"""Fig 6b. Distribution of |Pearson r| across all 3500 gene x channel voxel-wise tests,
-with the spatial-autocorrelation-corrected significant subset overlaid, and the maximum
-observed |r| annotated. Even the strongest raw correlation (0.248) fails the BrainSMASH
-null; the surviving 143 tests all sit at |r| <= 0.16."""
+"""Distribution of |Pearson r| across the 3,000 six-MRI association tests."""
 import numpy as np
 import pandas as pd
 from figstyle import *
@@ -33,7 +30,7 @@ ax.set_ylim(0.6, ax.get_ylim()[1] * 1.6)
 # --- annotate the maximum observed |r| (below the legend, arrow to the tip) ---
 ax.axvline(max_r, color="#333333", lw=0.8, ls=(0, (3, 2)), zorder=5)
 ax.annotate(
-    f"max |$r$| = {max_r:.3f}\n($Baiap3$ × Template, n.s.)",
+    f"max |$r$| = {max_r:.3f}\n({max_row['gene']} × {max_row['contrast']})",
     xy=(max_r, 1.6), xycoords="data",
     xytext=(0.205, 11), textcoords="data",
     fontsize=5.5, ha="right", va="center", color="#333333",
@@ -55,8 +52,9 @@ panel_tag(ax, "b")
 
 stats_note(
     fig,
-    "n = 3500 voxel-wise tests (500 genes × 7 MRI channels); |r| = |Pearson r| over CCFv3 voxels. "
-    "Significance: BrainSMASH spatial-autocorrelation null, within-contrast BH-FDR (q<0.05); 143/3500 survive.",
+    f"n = {n_all} tests (500 genes × 6 MRI channels); |r| = |Pearson r| over CCFv3 bins. "
+    f"Significance: BrainSMASH spatial-autocorrelation null, within-contrast BH-FDR (q<0.05); "
+    f"{n_sig}/{n_all} survive.",
     y=-0.04,
 )
 

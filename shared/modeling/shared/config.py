@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import numpy as np
@@ -9,18 +10,23 @@ import numpy as np
 # ---------------------------------------------------------------------------
 # Project paths
 # ---------------------------------------------------------------------------
-# shared/config.py lives under BottlenoseDolphin/modeling/shared/, so parents[3]
-# is the repository root (CSE_291G/).
+# shared/config.py lives under shared/modeling/shared/, so parents[3] is the
+# reproducibility repository root.
 PROJECT = Path(__file__).resolve().parents[3]
-DATA_ROOT = PROJECT / "data" / "ccfv3"
+LOCAL_DATA = PROJECT / "data"
+DATA_ROOT = Path(os.environ.get("DATA_ROOT", LOCAL_DATA / "external" / "ccfv3"))
 
-MRI_ZIP = PROJECT / "MRI" / "P56.zip"
+MRI_ZIP = Path(os.environ.get("MRI_ZIP", LOCAL_DATA / "external" / "mri" / "P56.zip"))
 CCF_CSV = DATA_ROOT / "merfish" / "coords" / "abc_merfish_ccf_coordinates_joined.csv.gz"
 H5AD = DATA_ROOT / "merfish" / "expression" / "C57BL6J-638850-raw.h5ad"
+PROCESSED_H5AD = Path(os.environ.get(
+    "MERFISH_PROCESSED_H5AD",
+    DATA_ROOT / "merfish" / "expression" / "C57BL6J-638850-log2-002.h5ad",
+))
 TEMPLATE_20UM = DATA_ROOT / "mri" / "bridge" / "P56_CCFv3_20um.nii.gz"
 ANNOTATION_20UM = DATA_ROOT / "mri" / "bridge" / "P56_CCFv3_Annotation_20um.nii.gz"
 
-OUT_DIR = PROJECT / "BottlenoseDolphin" / "outputs" / "modeling"
+OUT_DIR = Path(os.environ.get("DERIVED_ROOT", LOCAL_DATA / "derived"))
 
 # ---------------------------------------------------------------------------
 # MRI grid configuration

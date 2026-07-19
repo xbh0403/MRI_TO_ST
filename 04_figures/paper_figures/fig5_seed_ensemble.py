@@ -1,9 +1,4 @@
-"""Fig 5. Seed-averaging ablation.
-
-Five single-seed panel means (grey dots, seeds 42-46) versus the 5-member
-ensemble (blue). Averaging predictions across seeds lifts the panel-mean r
-from 0.593 (single-member mean) to 0.611 (+0.018).
-"""
+"""Seed-averaging ablation for the locked seeds 0--4."""
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
@@ -16,7 +11,7 @@ r = df["r"].values
 x = np.arange(len(seeds))
 
 mean_r = r.mean()          # single-member mean ~0.593
-ENS_R = 0.611              # 5-member ensemble (constant)
+ENS_R = pd.read_csv(SRC / "selected_panel_fold_metrics.csv")["fold_mean_r"].mean()
 gain = ENS_R - mean_r
 
 # ---- figure ----
@@ -27,7 +22,7 @@ ax.plot([-0.5, x[-1] + 0.6], [ENS_R, ENS_R], color=ENSEMBLE, lw=1.2,
         ls="--", zorder=1, clip_on=False)
 ax.plot(x[-1] + 0.6, ENS_R, marker="D", ms=6, color=ENSEMBLE,
         mec="white", mew=0.6, zorder=4, clip_on=False)
-ax.text(x[-1] + 0.74, ENS_R, "ensemble\n0.611", color=ENSEMBLE,
+ax.text(x[-1] + 0.74, ENS_R, f"ensemble\n{ENS_R:.3f}", color=ENSEMBLE,
         fontsize=6, fontweight="bold", va="center", ha="left")
 
 # single-member mean guide (light grey dashed)
@@ -42,7 +37,7 @@ ax.plot(x, r, marker="o", ms=5, ls="none", color=BASE_GREY,
 
 # ---- annotation of the gain ----
 ax.annotate(
-    "single-member mean 0.593\n$\\rightarrow$ ensemble 0.611 (+0.018)",
+    f"single-member mean {mean_r:.3f}\n$\\rightarrow$ ensemble {ENS_R:.3f} ({gain:+.3f})",
     xy=(0.02, 0.965), xycoords="axes fraction",
     va="top", ha="left", fontsize=6, color="#333333",
 )
@@ -56,7 +51,7 @@ ax.set_xticklabels([str(s) for s in seeds])
 ax.set_xlabel("seed")
 ax.set_ylabel("panel mean $r$")
 
-stats_note(fig, "n = 5 seeds (42-46); hemisphere-held-out split; metric = "
+stats_note(fig, "n = 5 seeds (0-4); reciprocal hemisphere-transfer; metric = "
                 "panel-mean Pearson r vs measured expression; ensemble = mean of 5 seed predictions.")
 
 fig.tight_layout()

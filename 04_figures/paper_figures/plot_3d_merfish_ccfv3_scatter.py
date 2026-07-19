@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """3D CCFv3 overlay of the template shell and MERFISH points by section.
 
-This is a project-local copy of the older homework 3D registration scatter plot,
-adapted to the active data layout under ``data/ccfv3`` and
-``BottlenoseDolphin/outputs/exploration``.
+All inputs resolve through the repository's shared, repo-local configuration.
 """
 
 from __future__ import annotations
@@ -17,9 +15,10 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-REPO_ROOT = Path(__file__).resolve().parents[1] / "BottlenoseDolphin"   # copied into Marc/final_figures/
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SHARED = REPO_ROOT / "shared"
+if str(SHARED) not in sys.path:
+    sys.path.insert(0, str(SHARED))
 
 from modeling.shared.config import ANNOTATION_20UM, CCF_CSV, TEMPLATE_20UM
 from modeling.shared.data_io import read_nifti_gz
