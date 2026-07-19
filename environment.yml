@@ -1,0 +1,15 @@
+name: mri2st
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - numpy
+  - pandas
+  - scipy
+  - matplotlib
+  - h5py
+  - nibabel
+  - pip
+  - pip:
+      - torch>=2.0
+      - brainsmash

@@ -1,0 +1,7 @@
+model,r,R2,R2_pos
+Global mean,0.0,-0.0828,0
+Template ridge (Template alone),0.065,-0.0754,1
+Pointwise ridge (6 contrasts),0.2278,-0.0403,8
+MRI + Template ridge,0.2488,-0.0306,9
+Ridge + local texture features,0.286,-0.0176,12
+Five-member ensemble,0.61,0.279,20

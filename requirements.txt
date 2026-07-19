@@ -1,0 +1,13 @@
+# Core scientific stack (exploration, baselines, models, figures)
+numpy
+pandas
+scipy
+matplotlib
+h5py
+nibabel
+
+# Final models (03_models) — 2.5D U-Net ensemble
+torch>=2.0
+
+# Exploration (01_exploration) — spatial-autocorrelation (variogram-matched) null
+brainsmash
