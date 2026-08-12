@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "experiment": "single_gene_full500",
+  "gene_index": 377,
+  "gene": "Adamtsl1",
+  "seed": 0,
+  "model": {
+    "input_channels": 54,
+    "output_channels": 1,
+    "base_channels": 48,
+    "depth": 2,
+    "dropout": 0.05,
+    "normalization": "group"
+  },
+  "optimization": {
+    "epochs": 120,
+    "patience": 30,
+    "batch_size": 8,
+    "learning_rate": 0.0003,
+    "weight_decay": 0.0001
+  },
+  "augmentation": {
+    "max_rot": 12.0,
+    "max_scale": 0.1,
+    "max_trans": 0.06,
+    "elastic_alpha": 8.0,
+    "bias_mult": 0.15,
+    "bias_add": 0.12,
+    "noise_sigma": 0.15,
+    "intensity_sigma": 0.1,
+    "flip_p": 0.5,
+    "support_threshold": 0.5
+  },
+  "folds": {
+    "L2R": {
+      "best_epoch": 55,
+      "best_validation_loss": 0.4111378490924835,
+      "epochs_completed": 85
+    },
+    "R2L": {
+      "best_epoch": 60,
+      "best_validation_loss": 0.4077674150466919,
+      "epochs_completed": 90
+    }
+  },
+  "models_saved": false
+}
