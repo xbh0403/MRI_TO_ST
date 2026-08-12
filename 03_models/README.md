@@ -178,6 +178,15 @@ results), run:
 Center-evaluation artifacts and their final ensemble table are written under
 ``data/artifacts/ablations/receptive_field_groupnorm_center_eval``.
 
+Plot center-only ensemble mean Pearson correlation against receptive-field
+size with:
+
+    python 04_figures/plot_receptive_field_ablation.py
+
+Use ``--evaluation dense`` for dense tiled evaluation or ``--evaluation both``
+to show both protocols. Use ``--x-unit mm`` to display physical width instead
+of voxels.
+
 ## Single-gene versus multitask ablation
 
 The original full-panel model predicts all 500 genes simultaneously from each
