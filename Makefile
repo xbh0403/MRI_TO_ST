@@ -5,13 +5,13 @@ NWORKERS ?= 64
 .PHONY: help verify verify-offline verify-data verify-data-all verify-results test smoke \
         verify-lineage axis-audit targets20 targets500 cache500 baselines train20 train500 \
         evaluate20 evaluate500 association-preflight association association-archive \
-        source-data source-data-refresh figure1-components figures \
+        ablate-receptive-field ablate-single-gene source-data source-data-refresh figure1-components figures \
         artifact-manifest result-manifest
 
 help:
 	@echo "Verification: verify-offline, verify, verify-data, verify-data-all, verify-lineage, verify-results, test, smoke"
 	@echo "CPU/data: axis-audit, targets20, targets500, cache500, baselines, association-preflight"
-	@echo "GPU: train20, train500, evaluate20, evaluate500"
+	@echo "GPU: train20, train500, evaluate20, evaluate500, ablate-receptive-field, ablate-single-gene"
 	@echo "Outputs: source-data, figures"
 
 verify: verify-offline verify-data
@@ -69,6 +69,12 @@ evaluate20:
 evaluate500:
 	cd 03_models && PANEL=full500 $(PYTHON) evaluate.py
 	cd 03_models && PANEL=full500 $(PYTHON) verify.py
+
+ablate-receptive-field:
+	cd 03_models && NGPU=$(NGPU) PY="$(PYTHON)" bash run_receptive_field_ablation.sh
+
+ablate-single-gene:
+	cd 03_models && NGPU=$(NGPU) PY="$(PYTHON)" bash run_single_gene_ablation.sh
 
 association-preflight:
 	cd 01_exploration && $(PYTHON) run_brainsmash.py --paper-only --preflight-only

@@ -180,9 +180,18 @@ class Fold:
 
 
 # --------------------------------------------------------------------------- fold builder
-def prepare_fold(train_side, view, context):
-    """Build one hemisphere-transfer fold for a member. train_side in {left,right}."""
+def prepare_fold(train_side, view, context, target_indices=None):
+    """Build one hemisphere-transfer fold, optionally selecting target channels.
+
+    ``target_indices`` is applied before fold arrays are materialized, allowing
+    single-target experiments to use the full target store without copying all
+    gene volumes into every worker process. The default preserves the original
+    all-target behavior.
+    """
     x, brain, (y, valid) = load_mri(), load_brain_mask(), load_targets()
+    if target_indices is not None:
+        target_indices = np.asarray(target_indices, dtype=np.int64)
+        y, valid = y[:, target_indices], valid[:, target_indices]
     if view == "sagittal":
         return _sagittal(train_side, x, brain, y, valid, context)
     if view == "axial":                                        # slice axis DV; in-plane (LR, AP)
