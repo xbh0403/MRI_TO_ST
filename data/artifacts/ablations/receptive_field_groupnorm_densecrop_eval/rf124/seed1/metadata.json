@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "experiment": "receptive_field_ablation",
+  "field_voxels": 124,
+  "mode": "cropped",
+  "dilation": 3,
+  "normalization": "group-within-crop",
+  "context_slices": 9,
+  "crop_width": 124,
+  "loss_scope": "all valid target voxels in every sampled crop",
+  "validation_inference": "non-overlapping dense crop tiling",
+  "test_inference": "non-overlapping dense crop tiling",
+  "masked_sampling": {
+    "after_full_slice_augmentation": true,
+    "patches_per_slice_by_fold": {
+      "L2R": 3,
+      "R2L": 3
+    },
+    "steps_match_dense": true
+  },
+  "augmentation": {
+    "max_rot": 12.0,
+    "max_scale": 0.1,
+    "max_trans": 0.06,
+    "elastic_alpha": 8.0,
+    "bias_mult": 0.15,
+    "bias_add": 0.12,
+    "noise_sigma": 0.15,
+    "intensity_sigma": 0.1,
+    "flip_p": 0.5,
+    "support_threshold": 0.5
+  },
+  "seed": 1,
+  "folds": {
+    "L2R": {
+      "best_epoch": 43,
+      "best_validation_loss": 0.6047437111288005,
+      "epochs_completed": 73,
+      "patches_per_slice": 3,
+      "patch_batch_size": 24
+    },
+    "R2L": {
+      "best_epoch": 56,
+      "best_validation_loss": 0.532092250575425,
+      "epochs_completed": 86,
+      "patches_per_slice": 3,
+      "patch_batch_size": 24
+    }
+  }
+}

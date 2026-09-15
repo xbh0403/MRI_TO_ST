@@ -93,6 +93,32 @@ Locked models:
     make train20 NGPU=4
     make train500 NGPU=4
 
+Receptive-field ablation (six fields from 0.40 to 6.20 mm):
+
+    make ablate-receptive-field NGPU=4
+
+The ablation asks how much surrounding in-plane MRI context is useful for gene
+prediction. It compares six crop widths while holding the U-Net architecture,
+nine-slice input context, training recipe, and ensemble design fixed. Both
+dense tiled evaluation and a complementary center-only checkpoint evaluation
+are available. RF84 and RF124 use dilated convolutions to enlarge spatial
+sampling without changing model depth or parameter count, helping isolate
+receptive field from architectural complexity. Because these models receive
+cropped inputs rather than the paper model's complete slices, their scores are
+intended for comparisons among ablation conditions and are not directly
+comparable to the reported paper model score. See ``03_models/README.md`` for
+the full design and commands.
+
+Single-gene full-panel ablation (500 independent one-output models):
+
+    make ablate-single-gene NGPU=8
+
+This keeps the original full-slice U-Net backbone and training recipe but
+trains each of the 500 genes independently instead of using one shared
+500-output model. One seed is the default because it already requires 1,000
+fold-model trainings. See ``03_models/README.md`` for resuming, additional
+seeds, storage controls, and output details.
+
 The default NGPU is one. The manuscript runs used four A100 40-GB GPUs. Set
 BATCH for the 500-output model if memory differs.
 

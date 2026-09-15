@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "experiment": "single_gene_full500",
+  "gene_index": 496,
+  "gene": "D130079A08Rik",
+  "seed": 0,
+  "model": {
+    "input_channels": 54,
+    "output_channels": 1,
+    "base_channels": 48,
+    "depth": 2,
+    "dropout": 0.05,
+    "normalization": "group"
+  },
+  "optimization": {
+    "epochs": 120,
+    "patience": 30,
+    "batch_size": 8,
+    "learning_rate": 0.0003,
+    "weight_decay": 0.0001
+  },
+  "augmentation": {
+    "max_rot": 12.0,
+    "max_scale": 0.1,
+    "max_trans": 0.06,
+    "elastic_alpha": 8.0,
+    "bias_mult": 0.15,
+    "bias_add": 0.12,
+    "noise_sigma": 0.15,
+    "intensity_sigma": 0.1,
+    "flip_p": 0.5,
+    "support_threshold": 0.5
+  },
+  "folds": {
+    "L2R": {
+      "best_epoch": 100,
+      "best_validation_loss": 0.16079480946063995,
+      "epochs_completed": 120
+    },
+    "R2L": {
+      "best_epoch": 16,
+      "best_validation_loss": 0.03098888508975506,
+      "epochs_completed": 46
+    }
+  },
+  "models_saved": false
+}

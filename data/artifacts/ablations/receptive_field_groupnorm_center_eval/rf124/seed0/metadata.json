@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "experiment": "receptive_field_center_evaluation",
+  "field_voxels": 124,
+  "dilation": 3,
+  "seed": 0,
+  "evaluation": "one centered crop per valid target coordinate; center output only",
+  "center_index": 62,
+  "checkpoint_directory": "/data/yij059/MRI_TO_ST/data/artifacts/ablations/receptive_field_groupnorm_densecrop_eval/rf124/seed0"
+}
