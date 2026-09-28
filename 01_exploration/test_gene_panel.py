@@ -52,6 +52,12 @@ class GenePanelTest(unittest.TestCase):
         for name, genes in copies.items():
             self.assertEqual(genes, gene_selection.PANEL20, name)
 
+    def test_panel_genes_in_full500(self):
+        genes500 = json.loads((ROOT / "03_models/data/genes_full500.json").read_text())
+        self.assertEqual(len(genes500), 500)
+        self.assertLessEqual(set(gene_selection.PANEL20), set(genes500))
+        self.assertLessEqual({r["gene"] for r in gene_selection.load_ranking()}, set(genes500))
+
 
 if __name__ == "__main__":
     unittest.main()

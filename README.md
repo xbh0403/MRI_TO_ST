@@ -20,9 +20,14 @@ independent-animal validation.
 > Hs3st2 so the panel is exactly the top 20 of the voxelwise MRI-correlation
 > ranking (see 01_exploration/gene_selection.py). Every 20-gene number below
 > was computed with Nfix and must be regenerated (make targets20 → baselines →
-> train20 → evaluate20 → source-data → figures). 500-gene and BrainSMASH
-> results are unaffected. Until then `make verify-results` and `make verify-data`
-> fail on the 20-gene gene order by design.
+> train20 → evaluate20 → source-data → figures), as must the receptive-field
+> ablation, which uses the 20-gene panel. 500-gene metrics, the single-gene
+> 500-gene ablation and BrainSMASH are unaffected; only the `selected_panel_gene`
+> flag column in full500_per_gene_metrics.csv is stale. Until the rerun,
+> `make verify-results` fails by design on pilot20.gene_order,
+> calibration.schema, calibration.skipped_panel_genes_missing and
+> full500.selected_panel_gene. `make verify-data` will likewise reject the
+> staged Nfix target_store.h5 on gene order.
 
 | analysis | result |
 |---|---|

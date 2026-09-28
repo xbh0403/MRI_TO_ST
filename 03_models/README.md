@@ -53,6 +53,10 @@ expanded metadata schema implemented in ``train.py``.
 
 ## Receptive-field ablation
 
+> **Stale — pending rerun.** The tracked receptive-field results under
+> data/artifacts/ablations/receptive_field_* were trained on the former 20-gene
+> panel with Nfix; the panel's slot 20 is now Hs3st2. Rerun before citing them.
+
 This ablation asks a simple biological and modeling question: **how much
 surrounding in-plane MRI context is useful for predicting spatial gene
 expression at a voxel?** A very small crop forces the model to rely on local
