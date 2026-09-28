@@ -20,7 +20,7 @@
       "sha256": "40b25e1dd4656a3bbc708bff6343a16e5b7ee29398770ab9941782deada27459",
       "scopes": ["core"],
       "source": "derived by shared/modeling/phase1/build_targets.py",
-      "role": "frozen 20-gene prediction target"
+      "role": "frozen 20-gene prediction target (STALE: built with the former Nfix panel; rebuild with make targets20, then refresh size and sha256)"
     },
     {
       "id": "target_store_full500",

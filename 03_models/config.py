@@ -26,13 +26,13 @@ CONTRAST_ZIP = {
 }
 
 # ---- Panel selection (target order in the store == evaluation panel order) ----
-# PANEL=pilot20 (default) -> the locked 20-gene region-marker model.
+# PANEL=pilot20 (default) -> the locked 20-gene model (top 20 by voxelwise MRI correlation).
 # PANEL=full500 -> all 500 non-blank MERFISH genes (needs target_store_full500.h5 +
 #                  data/genes_full500.json); writes to runs_full500/.
 PANEL = os.environ.get("PANEL", "pilot20")
 _PILOT20 = ["Gda", "Gpr88", "Bcl11b", "Ccn3", "Lmo3", "Pvalb", "Drd1", "Ptk2b", "Nptx2",
             "A830036E02Rik", "Rasgrp1", "Cacng3", "Igfbp6", "Rgs4", "Lhx1", "Ccnd2",
-            "Agt", "Egr2", "Bcl11a", "Nfix"]
+            "Agt", "Egr2", "Bcl11a", "Hs3st2"]
 if PANEL == "full500":
     import json
     GENES = json.loads((REPO / "data" / "genes_full500.json").read_text())

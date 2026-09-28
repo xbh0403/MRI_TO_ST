@@ -1,7 +1,7 @@
 """Fig 4a — per-gene Pearson r (x) vs raw R^2 (y).
 One dot per gene (n=20), all coloured POS teal because every gene has R^2>0.
 A dashed grey R^2=0 reference sits below the whole cloud to make that visually explicit.
-Three standout genes are directly labelled: Lhx1 (highest R^2), Rasgrp1 (highest r), Nfix (lowest r).
+Three standout genes are directly labelled, chosen from the data: highest R^2, highest r, lowest r.
 """
 import pandas as pd
 from figstyle import *
@@ -20,9 +20,9 @@ ax.scatter(df["r"], df["R2_raw"], s=26, facecolor=POS, edgecolor="white",
 
 # ---- direct labels for the three standout genes (italic gene names) ----
 labels = {
-    "Lhx1":    dict(dx=0.006,  dy=0.012,  ha="left",  va="bottom"),   # highest R^2
-    "Rasgrp1": dict(dx=0.004,  dy=-0.018, ha="left",  va="top"),      # highest r
-    "Nfix":    dict(dx=-0.006, dy=0.012,  ha="right", va="bottom"),   # lowest r
+    df.loc[df["R2_raw"].idxmax(), "gene"]: dict(dx=0.006,  dy=0.012,  ha="left",  va="bottom"),
+    df.loc[df["r"].idxmax(), "gene"]:      dict(dx=0.004,  dy=-0.018, ha="left",  va="top"),
+    df.loc[df["r"].idxmin(), "gene"]:      dict(dx=-0.006, dy=0.012,  ha="right", va="bottom"),
 }
 for gene, o in labels.items():
     row = df.loc[df["gene"] == gene].iloc[0]
@@ -43,8 +43,9 @@ ax.set_yticks([0.0, 0.1, 0.2, 0.3, 0.4])
 ax.margins(x=0.02)
 
 panel_tag(ax, "a")
+n_pos = int((df["R2_raw"] > 0).sum())
 stats_note(fig, f"n={n} genes; held-out test split; per-gene Pearson $r$ vs raw $R^2$; "
-                f"all {n}/{n} genes have $R^2>0$.")
+                f"{n_pos}/{n} genes have $R^2>0$.")
 
 fig.tight_layout()
 save_panel(fig, "fig4a_r_vs_r2")

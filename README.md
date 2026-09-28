@@ -6,7 +6,7 @@ brain.”
 
 The release reconstructs atlas-aligned MERFISH targets, fits input-matched
 MRI-only baselines, trains the locked seed-0--4 coronal 2.5D U-Net for the
-selected 20-gene and targeted 500-gene panels, evaluates reciprocal hemisphere
+20-gene (voxelwise MRI-correlation) and targeted 500-gene panels, evaluates reciprocal hemisphere
 transfer, reproduces the separate BrainSMASH association screen, and regenerates
 the numerical figure panels.
 
@@ -16,17 +16,41 @@ independent-animal validation.
 
 ## Frozen paper results
 
+> **Stale — pending rerun.** The 20-gene panel's slot 20 changed from Nfix to
+> Hs3st2 so the panel is exactly the top 20 of the voxelwise MRI-correlation
+> ranking (see 01_exploration/gene_selection.py). Every 20-gene number below
+> was computed with Nfix and must be regenerated (make targets20 → baselines →
+> train20 → evaluate20 → source-data → figures). 500-gene and BrainSMASH
+> results are unaffected. Until then `make verify-results` and `make verify-data`
+> fail on the 20-gene gene order by design.
+
 | analysis | result |
 |---|---|
-| selected 20-gene ensemble | mean r 0.610; raw R² 0.279; 20/20 genes with R² > 0 |
-| MRI-only pointwise ridge | mean r 0.228; R² -0.040 |
-| MRI-only texture ridge | mean r 0.286; R² -0.018 |
+| 20-gene ensemble (stale: Nfix panel) | mean r 0.610; raw R² 0.279; 20/20 genes with R² > 0 |
+| MRI-only pointwise ridge (stale: Nfix panel) | mean r 0.228; R² -0.040 |
+| MRI-only texture ridge (stale: Nfix panel) | mean r 0.286; R² -0.018 |
 | targeted 500-gene ensemble | mean r 0.239; 481/500 r > 0; mean R² -0.001; 259/500 R² > 0 |
 | BrainSMASH, six MRI channels | 3,000 tests over 37,710 bins; 2,211 naive and 143 corrected within-channel positives |
 
 Template intensity and CCF region identity are not prediction inputs and are not
 primary comparators. Optional baseline diagnostics that use them require
 --include-diagnostics and are kept outside the paper comparison.
+
+## 20-gene panel selection
+
+The 20-gene panel is exactly the top 20 of one ranking. For each of the 500
+non-Blank MERFISH genes, cells are mapped into native 50-um CCFv3 voxels
+(z, y, x); voxels inside the annotation mask with at least one cell are kept
+(628,088). Per voxel, raw counts are summed, normalized to 1e4 and log1p
+transformed. Each gene is scored by the maximum |Pearson r| between that
+expression and the six P56 MRI contrasts (T2, ADC, DWI, FA, A0, MTR; the CCFv3
+Template is excluded). The panel is the 20 highest-scoring genes. This is not
+the BrainSMASH table, which uses a different endpoint and gives a different
+top 20.
+
+The ranking uses all voxels in both hemispheres and no model. It never sees
+model predictions, but it does see the expression of each fold's held-out
+hemisphere. See 01_exploration/gene_selection.py for provenance.
 
 ## Start here
 
@@ -161,7 +185,7 @@ manuscript and journal-submission package are maintained separately.
 
 | path | paper role |
 |---|---|
-| 01_exploration | target-builder entry point, gene-selection audit, processed-log2 BrainSMASH |
+| 01_exploration | target-builder entry point, voxelwise-correlation gene selection, processed-log2 BrainSMASH |
 | shared/modeling/phase1 | production cell-ID join, sufficient statistics, smoothing and target-store schema |
 | 02_baselines | no-input null and paper MRI-only ridge comparators |
 | 03_models | locked 20-/500-output U-Net, caching, training, evaluation and calibration |

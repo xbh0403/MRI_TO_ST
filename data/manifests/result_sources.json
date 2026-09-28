@@ -5,8 +5,8 @@
   "files": [
     {
       "path": "expected_results.json",
-      "size_bytes": 2618,
-      "sha256": "94cd50223ab490799e487147e7b9788a48eee63ccc5a92065611e016fc9d06ce"
+      "size_bytes": 2877,
+      "sha256": "749c1ee20c78e15804404773686152b33f5089a4def32a1c4e57d168101d109f"
     },
     {
       "path": "data/manifests/training_protocol.json",

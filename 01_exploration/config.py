@@ -48,10 +48,11 @@ SMOOTH_SUPPORT_THRESHOLD = 3.0                   # smoothed cell support >= 3 ->
 N_FOLDS = 5
 BUFFER_VOXELS = 5                                # 0.25 mm section-blocked CV buffer
 
-# 20-gene region-marker panel (the reported model's targets); full panel = 500 non-blank genes.
+# 20-gene panel = top 20 by voxelwise MRI correlation (gene_selection.py); full panel = 500
+# non-blank genes.
 PILOT20 = ["Gda", "Gpr88", "Bcl11b", "Ccn3", "Lmo3", "Pvalb", "Drd1", "Ptk2b", "Nptx2",
            "A830036E02Rik", "Rasgrp1", "Cacng3", "Igfbp6", "Rgs4", "Lhx1", "Ccnd2",
-           "Agt", "Egr2", "Bcl11a", "Nfix"]
+           "Agt", "Egr2", "Bcl11a", "Hs3st2"]
 
 # ---- BrainSMASH control (spatial-autocorrelation null) --------------------------
 SMASH_N_SURROGATES = 1000

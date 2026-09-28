@@ -52,13 +52,15 @@ CONTRAST_FILES: list[tuple[str, str | None]] = [
 # Gene sets
 # ---------------------------------------------------------------------------
 # TARGET_GENES: the 20 genes actually stored in target_store.h5 and used by
-# all reported results (correlation-selected expansion set; see report).
-# These are the canonical genes the downstream phases load.
+# all reported results. Selection rule: top 20 of the 500 non-Blank genes by
+# max |Pearson r| between per-voxel raw_bin_log1p expression and the six MRI
+# contrasts (see 01_exploration/gene_selection.py). Keep identical to the
+# other panel lists; 01_exploration/test_gene_panel.py enforces this.
 TARGET_GENES: list[str] = [
     "Gda", "Gpr88", "Bcl11b", "Ccn3", "Lmo3",
     "Pvalb", "Drd1", "Ptk2b", "Nptx2", "A830036E02Rik",
     "Rasgrp1", "Cacng3", "Igfbp6", "Rgs4", "Lhx1",
-    "Ccnd2", "Agt", "Egr2", "Bcl11a", "Nfix",
+    "Ccnd2", "Agt", "Egr2", "Bcl11a", "Hs3st2",
 ]
 
 # PILOT_GENES: the original 8-gene literature-driven pilot set from

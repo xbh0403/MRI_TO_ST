@@ -1,9 +1,10 @@
 {
   "metric_tolerance": 0.002,
+  "pilot20_results_status": "STALE: pilot20, pilot20_folds, calibration, baselines, baseline_advantage and seeds were computed with the former Nfix panel; pilot20_gene_order is the corrected Hs3st2 panel. Pending rerun; do not edit these numbers by hand.",
   "pilot20_gene_order": [
     "Gda", "Gpr88", "Bcl11b", "Ccn3", "Lmo3", "Pvalb", "Drd1", "Ptk2b",
     "Nptx2", "A830036E02Rik", "Rasgrp1", "Cacng3", "Igfbp6", "Rgs4",
-    "Lhx1", "Ccnd2", "Agt", "Egr2", "Bcl11a", "Nfix"
+    "Lhx1", "Ccnd2", "Agt", "Egr2", "Bcl11a", "Hs3st2"
   ],
   "target_lineage": {
     "raw_cells": 4334174,

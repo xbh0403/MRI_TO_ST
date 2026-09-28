@@ -34,7 +34,7 @@ CONTRAST_ZIP = {
 
 GENES = ["Gda", "Gpr88", "Bcl11b", "Ccn3", "Lmo3", "Pvalb", "Drd1", "Ptk2b", "Nptx2",
          "A830036E02Rik", "Rasgrp1", "Cacng3", "Igfbp6", "Rgs4", "Lhx1", "Ccnd2",
-         "Agt", "Egr2", "Bcl11a", "Nfix"]
+         "Agt", "Egr2", "Bcl11a", "Hs3st2"]
 
 # Leakage-free hemisphere-transfer split + inner validation block.
 HEMI_BUFFER = 5            # voxels excluded on each side of the midline

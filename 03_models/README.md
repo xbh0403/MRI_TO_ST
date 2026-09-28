@@ -2,15 +2,16 @@
 
 One depth-2 coronal GroupNorm U-Net configuration is trained under seeds 0--4.
 Inputs are six MRI contrasts over nine coronal slices; output is either the
-selected 20-gene panel or all 500 non-Blank targeted genes. Reciprocal L2R and
+20-gene panel (top 20 by voxelwise MRI correlation) or all 500 non-Blank targeted genes. Reciprocal L2R and
 R2L hemisphere directions exclude five voxels around the midline.
 
-## Selected 20-gene model
+## 20-gene model
 
     PANEL=pilot20 NGPU=4 bash run_all.sh
 
-Expected ensemble summaries are mean r 0.610, median r 0.624 and raw R² 0.279,
-with 20/20 genes positive. The runner evaluates, calibrates and then invokes a
+Ensemble summaries for the former Nfix panel were mean r 0.610, median r 0.624
+and raw R² 0.279, with 20/20 genes positive. They are stale after the Nfix →
+Hs3st2 panel correction and pending a rerun. The runner evaluates, calibrates and then invokes a
 failing numerical gate.
 
 ## Targeted 500-gene model

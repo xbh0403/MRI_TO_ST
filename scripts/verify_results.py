@@ -109,6 +109,28 @@ def panel(path, key, expected_genes):
     return d
 
 
+def verify_calibration(calibration, pilot):
+    cal = calibration.set_index("gene").loc[PILOT_GENES]
+    pilot_by_gene = pilot.set_index("gene").loc[PILOT_GENES]
+    if (not np.allclose(cal["r"], pilot_by_gene["fold_mean_r"], atol=1e-6)
+            or not np.allclose(cal["R2_raw"], pilot_by_gene["fold_mean_r2"], atol=1e-6)):
+        FAILURES.append("calibration.raw_metrics_do_not_match_primary")
+    expected = EXPECTED["calibration"]
+    for field, column, statistic in (
+        ("mean_R2_raw", "R2_raw", "mean"),
+        ("median_R2_raw", "R2_raw", "median"),
+        ("mean_R2_calibrated", "R2_cal", "mean"),
+        ("median_R2_calibrated", "R2_cal", "median"),
+        ("mean_r2_ceiling", "r2_ceiling", "mean"),
+        ("median_r2_ceiling", "r2_ceiling", "median"),
+    ):
+        close(f"calibration.{field}", getattr(cal[column], statistic)(), expected[field])
+    exact("calibration.R2_raw_positive", (cal["R2_raw"] > 0).sum(),
+          expected["R2_raw_positive"])
+    exact("calibration.R2_calibrated_positive", (cal["R2_cal"] > 0).sum(),
+          expected["R2_calibrated_positive"])
+
+
 def main():
     verify_source_hashes()
     verify_protocol()
@@ -135,25 +157,10 @@ def main():
     if (calibration_required - set(calibration) or calibration["gene"].duplicated().any()
             or set(calibration["gene"]) != set(PILOT_GENES)):
         FAILURES.append("calibration.schema")
-    cal = calibration.set_index("gene").loc[PILOT_GENES]
-    pilot_by_gene = pilot.set_index("gene").loc[PILOT_GENES]
-    if (not np.allclose(cal["r"], pilot_by_gene["fold_mean_r"], atol=1e-6)
-            or not np.allclose(cal["R2_raw"], pilot_by_gene["fold_mean_r2"], atol=1e-6)):
-        FAILURES.append("calibration.raw_metrics_do_not_match_primary")
-    expected = EXPECTED["calibration"]
-    for field, column, statistic in (
-        ("mean_R2_raw", "R2_raw", "mean"),
-        ("median_R2_raw", "R2_raw", "median"),
-        ("mean_R2_calibrated", "R2_cal", "mean"),
-        ("median_R2_calibrated", "R2_cal", "median"),
-        ("mean_r2_ceiling", "r2_ceiling", "mean"),
-        ("median_r2_ceiling", "r2_ceiling", "median"),
-    ):
-        close(f"calibration.{field}", getattr(cal[column], statistic)(), expected[field])
-    exact("calibration.R2_raw_positive", (cal["R2_raw"] > 0).sum(),
-          expected["R2_raw_positive"])
-    exact("calibration.R2_calibrated_positive", (cal["R2_cal"] > 0).sum(),
-          expected["R2_calibrated_positive"])
+    if not (set(PILOT_GENES) <= set(calibration["gene"]) and set(PILOT_GENES) <= set(pilot["gene"])):
+        FAILURES.append("calibration.skipped_panel_genes_missing")
+    else:
+        verify_calibration(calibration, pilot)
 
     genes500 = json.loads((ROOT / "03_models/data/genes_full500.json").read_text())
     full500 = panel(SRC / "full500_per_gene_metrics.csv", "full500", genes500)
