@@ -44,16 +44,43 @@ def build_knn_cache(coords_mm, knn=DEFAULT_KNN):
 
 
 # --------------------------------------------------------------------------- per-gene null
+def cached_sampled_class():
+    """brainsmash Sampled with two exact shortcuts in smooth_map, which runs 5x per surrogate.
+
+    The distance-kernel weights (and their row sums) depend only on D and k, never on the map,
+    so they are computed once per k. The k-nearest-neighbour gather of a permuted map is done
+    once at the largest k and sliced for the smaller ones (each is a prefix of it). Every
+    element and reduction is the same as in brainsmash 0.11.0, so surrogates are bitwise
+    identical (test_brainsmash_corr checks this); it is ~1.8x faster on the paper grid."""
+    from brainsmash.mapgen.sampled import Sampled
+
+    class CachedSampled(Sampled):
+        def smooth_map(self, x, k):
+            kmax = max(int(d * self._knn) for d in self._deltas)
+            if np.ma.isMaskedArray(x) or k > kmax:
+                return super().smooth_map(x, k)
+            cache = self.__dict__.setdefault("_kernel_cache", {})
+            if k not in cache:
+                w = self._kernel(self._D[:, :k])
+                cache[k] = (w, w.sum(axis=1))
+            weights, wsum = cache[k]
+            # The cache holds a reference to x, so a later map can never reuse its id.
+            if self.__dict__.get("_gather_src") is not x:
+                self._gather_src, self._gather = x, x[self._index[:, :kmax]]
+            return (weights * self._gather[:, :k]).sum(axis=1) / wsum
+
+    return CachedSampled
+
+
 def generate_null_for_gene(expr_vec, contrast_vecs, distances, indices,
                            n_surrogates=C.SMASH_N_SURROGATES, seed=C.SMASH_SEED,
                            knn=DEFAULT_KNN, ns=DEFAULT_NS, pv=DEFAULT_PV):
     """1000 variogram-matched surrogates for one gene, correlated against every contrast.
     Per-gene seed should be `base_seed + gene_index` so gene subsets reproduce the full run."""
-    from brainsmash.mapgen.sampled import Sampled
     expr_vec = np.asarray(expr_vec, dtype=np.float64).ravel()
     eff_knn = min(knn, distances.shape[1])
-    gen = Sampled(x=expr_vec, D=distances, index=indices,
-                  ns=min(ns, eff_knn), knn=eff_knn, pv=pv, seed=seed)
+    gen = cached_sampled_class()(x=expr_vec, D=distances, index=indices,
+                                 ns=min(ns, eff_knn), knn=eff_knn, pv=pv, seed=seed)
     surrogates = gen(n=n_surrogates)                                # (n_surrogates, n_bins)
     null_r = {k: v.astype(np.float32) for k, v in pearson_against_contrasts(surrogates, contrast_vecs).items()}
     r_obs = {k: float(v[0]) for k, v in pearson_against_contrasts(expr_vec[None, :], contrast_vecs).items()}

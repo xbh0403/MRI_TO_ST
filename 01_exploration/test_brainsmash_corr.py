@@ -4,6 +4,8 @@ import numpy as np
 
 from brainsmash_corr import (
     assemble,
+    build_knn_cache,
+    cached_sampled_class,
     empirical_p_two_sided,
     naive_p_student_t,
     pearson_against_contrasts,
@@ -33,6 +35,19 @@ class BrainSmashOperatorsTest(unittest.TestCase):
         self.assertIn("q_p_smash_all", frame)
         self.assertIn("q_p_smash_within", frame)
         self.assertEqual(len(frame), 2)
+
+
+    def test_cached_sampled_is_bitwise_identical_to_brainsmash(self):
+        from brainsmash.mapgen.sampled import Sampled
+        rng = np.random.default_rng(0)
+        coords = rng.uniform(0, 5, size=(600, 3))
+        x = np.sin(coords[:, 0]) + 0.3 * rng.standard_normal(600)
+        dist, idx = build_knn_cache(coords, knn=120)
+        kw = dict(x=x, D=dist, index=idx, ns=100, knn=120, pv=70)
+        for seed in (0, 7):
+            ref = Sampled(seed=seed, **kw)(n=4)
+            fast = cached_sampled_class()(seed=seed, **kw)(n=4)
+            np.testing.assert_array_equal(ref, fast)
 
 
 if __name__ == "__main__":
