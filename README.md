@@ -30,16 +30,59 @@ left, DV index 0 = dorsal, AP index 0 = anterior) and resamples the MRI into it
 recipe, folds, baselines, BrainSMASH, metrics) are unchanged; only the grid and
 inputs changed. See `REBUILD_SPEC.md`.
 
-## Results status
+## Results (frozen CCFv3-grid rerun)
 
-**Pending rerun.** All results from the DevCCF-grid pipeline were removed:
-`expected_results.json`, `data/manifests/{paper_artifacts,result_sources,
-training_protocol,runtime_environment}.json` and `04_figures/source_data/` are in
-a pending state until the CCFv3-grid rerun is complete and frozen. While
-`expected_results.json` has `"status": "PENDING_RERUN"`, `make verify-results`
-reports PENDING and exits 0. Freeze by filling the expected values from the
-rerun, setting the status to `FROZEN`, and running `make artifact-manifest
-result-manifest`.
+All numbers below are frozen in `expected_results.json` (status `FROZEN`), computed
+from the run artifacts and `04_figures/source_data/`; `make verify-results`,
+`03_models/verify.py`, `scripts/verify_data.py` and `scripts/verify_shared_lineage.py`
+fail on any miss (tolerance 0.002; counts exact). They supersede every number from the
+DevCCF-grid pipeline. Hemisphere transfer: models are trained on one hemisphere and
+scored on the other (L2R, R2L); per-gene metrics are averaged over the two directions,
+then over genes. Held-out voxels: 167,516 (L2R) and 165,060 (R2L).
+
+| Model (20-gene panel) | mean r | median r | mean R² | R² > 0 |
+|---|---|---|---|---|
+| Global mean (no input) | 0.000 | | -0.002 | 0/20 |
+| Pointwise ridge (6 contrasts) | 0.482 | | 0.236 | 20/20 |
+| Ridge + local texture features | 0.559 | | 0.317 | 20/20 |
+| 2.5D U-Net, 5-seed ensemble | 0.788 | 0.783 | 0.614 | 20/20 |
+
+- 20-gene ensemble by direction: L2R r 0.785 / R² 0.614; R2L r 0.790 / R² 0.613.
+  Single seeds: r 0.739-0.784 (mean 0.760); ensembling adds 0.028.
+  Descriptive affine calibration: mean R² 0.614 raw, 0.619 calibrated (r² ceiling 0.623).
+- Targeted 500-gene ensemble (same recipe): mean r 0.448 (median 0.451), mean R² 0.197;
+  r > 0 for 500/500, R² > 0 for 494/500, r ≥ 0.5 for 189/500.
+- Single-gene models (one U-Net per gene, same recipe). **These are seed 0 only**, so
+  compare them with the seed-0 members of the joint models, not with the ensembles.
+  On all 500 genes: single-gene mean r 0.618 vs 500-gene seed 0 0.392
+  (single-gene better for 446/500 genes). On the 20 panel genes: single-gene 0.702
+  vs 20-gene seed 0 0.784 vs 500-gene seed 0 0.535.
+- Receptive-field ablation (20 genes, 5-seed ensembles; centre-crop / dense-crop mean r):
+  0.40 mm 0.697 / 0.683; 0.70 mm 0.722 / 0.697; 1.20 mm 0.744 / 0.717; 2.20 mm 0.754 / 0.724; 4.20 mm 0.751 / 0.723; 6.20 mm 0.791 / 0.755.
+  Cropped-input scores compare conditions and are not directly comparable to the full-slice model.
+- Panel selection. Re-selecting the panel on each fold's training hemisphere only
+  (overlap with the locked panel 16/20 and 17/20) gives fold-averaged r
+  0.787 vs 0.788 for the locked panel. In the 500-gene ensemble the locked panel's
+  mean r (0.606) lies above all of 10,000 random 20-gene subsets (null mean 0.448).
+- BrainSMASH association screen (processed-log2 cell means, 55,516 bins with ≥ 10 cells, 500 genes x 6 contrasts,
+  1,000 surrogates per gene, BH-FDR 0.05 within contrast): 1,518 of 3,000 tests significant
+  after spatial nulls (2,774 without them); per contrast T2 302, ADC 322, DWI 183, FA 276, A0 201, MTR 234.
+
+Caveats:
+
+- The locked panel is ranked on both hemispheres, so its ranking sees each fold's
+  held-out hemisphere. The leakage-free re-selection above gives nearly the same
+  fold-averaged r (0.787 vs 0.788), so this has little effect on the 20-gene result.
+- A0 and MTR come from the DevCCF release's Extras; their construction is undocumented.
+- The MERFISH donor (C57BL6J-638850, one adult male) has no recorded age in the ABC metadata.
+- About 50 um residual misalignment remains between MRI white matter and CCFv3 fiber
+  tracts (100-200 um near the olfactory bulb), inherited from DevCCF's own CCFv3-MRI warp.
+- Hemisphere transfer within one specimen and symmetric MRI templates is not a cross-animal test.
+
+Freezing: values were computed programmatically from the artifacts. After any
+intentional rerun, regenerate `expected_results.json`, `03_models/config.py` `EXPECTED`,
+then `make artifact-manifest`, update `training_protocol.json`, and finish with
+`make result-manifest` (it hashes the expected-results and provenance JSON files).
 
 ## Start here
 

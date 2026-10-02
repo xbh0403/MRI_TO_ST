@@ -56,11 +56,11 @@ files until their upstream terms have been verified.
 
 | file | content | state |
 |---|---|---|
-| `paper_inputs.json` | external inputs (hashed) and derived inputs (grid assets hashed; registered MRI and target stores `pending` until built) | current |
-| `training_protocol.json` | locked training protocol; artifact-manifest and target-store hashes | hashes pending rerun |
-| `runtime_environment.json` | software/GPU capture of the validated run | pending rerun |
-| `paper_artifacts.json` | hashes of weights, predictions, baselines, BrainSMASH output (`make artifact-manifest`) | pending rerun |
-| `result_sources.json` | hashes of `04_figures/source_data` (`make result-manifest`) | pending rerun |
+| `paper_inputs.json` | external inputs and derived inputs (grid assets, registered MRI, target stores) with SHA-256; the 500-gene caches are size/schema only | frozen (CCFv3 rerun) |
+| `training_protocol.json` | locked training protocol; artifact-manifest and target-store hashes, training code commits | frozen (CCFv3 rerun) |
+| `runtime_environment.json` | software/GPU capture of the training run (from every run's metadata) and verification environment | frozen (CCFv3 rerun) |
+| `paper_artifacts.json` | hashes of weights, predictions, baselines, BrainSMASH output (`make artifact-manifest`) | frozen (CCFv3 rerun) |
+| `result_sources.json` | hashes of `04_figures/source_data`, `expected_results.json` and the provenance JSONs (`make result-manifest`; run last) | frozen (CCFv3 rerun) |
 
 ## Verification
 
@@ -71,7 +71,7 @@ files until their upstream terms have been verified.
 
 Assets marked `pending` in the manifest, and run artifacts while
 `expected_results.json` is not frozen, are reported as PENDING instead of
-failing. `--fast` skips SHA-256 while keeping size, schema and lineage checks.
+failing (with the frozen CCFv3 rerun nothing is pending). `--fast` skips SHA-256 while keeping size, schema and lineage checks.
 The shared-lineage command compares the 20- and 500-gene models for all five
 seeds, both directions and all 20 shared genes, then asserts that every MRI-only
 baseline uses the same held-out coordinates and targets.

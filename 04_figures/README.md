@@ -19,8 +19,8 @@ Supplementary Figs. S1-S2) and their helpers. Outputs go to the gitignored
 
 `scripts/make_source_data.py` (`make source-data`) writes the compact tables in
 `source_data/` from the run artifacts under `data/artifacts/`; nothing is
-carried over from earlier runs, so `source_data/` is empty until the CCFv3-grid
-rerun exists. Fig. 1 needs only the inputs and grid assets.
+carried over from earlier runs. The tables from the frozen CCFv3-grid rerun are
+hashed in `data/manifests/result_sources.json`. Fig. 1 needs only the inputs and grid assets.
 
 Orientation: all volumes are `(LR, DV, AP)` on the CCFv3 50 um grid with LR 0 =
 left, DV 0 = dorsal, AP 0 = anterior. Coronal images are drawn dorsal-up with

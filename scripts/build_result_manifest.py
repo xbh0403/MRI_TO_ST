@@ -25,6 +25,8 @@ FILES = [
     SRC / "brainsmash_counts.csv",
     SRC / "brainsmash_absr.csv",
     SRC / "brainsmash_triple_genes.txt",
+    SRC / "panel_selection_leakfree_summary.csv",
+    SRC / "panel_selection_random_subset_summary.csv",
 ]
 
 

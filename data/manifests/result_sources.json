@@ -1,8 +1,79 @@
 {
   "schema_version": 1,
-  "status": "PENDING_RERUN",
+  "status": "FROZEN",
   "grid": "CCFv3_50um_LR_DV_AP_228x160x264",
-  "created_utc": null,
-  "description": "Compact numerical sources integrity manifest. Regenerate with `make result-manifest` after `make source-data` on the frozen CCFv3-grid rerun.",
-  "files": []
+  "created_utc": "2026-10-02T08:47:54.454225+00:00",
+  "description": "Compact numerical sources integrity manifest.",
+  "files": [
+    {
+      "path": "expected_results.json",
+      "size_bytes": 8143,
+      "sha256": "8bcd3d9a1bb06c9732c6087b7b975623b060c0750657c0f383eb168cda6c33a8"
+    },
+    {
+      "path": "data/manifests/training_protocol.json",
+      "size_bytes": 3407,
+      "sha256": "6c889b85f8316cc6fdcad59504a6a781c266457f997357987c396fa4a4fc7b27"
+    },
+    {
+      "path": "data/manifests/runtime_environment.json",
+      "size_bytes": 1330,
+      "sha256": "7f00f04cae3470af8bd19fbb43dd3dc8184c7e37ec632207423b2307d16a6e1e"
+    },
+    {
+      "path": "03_models/data/genes_full500.json",
+      "size_bytes": 4588,
+      "sha256": "338fe34825856d416b6252477c29dde2a6650644ee57180070d2f1d276feb822"
+    },
+    {
+      "path": "04_figures/source_data/selected_panel_fold_metrics.csv",
+      "size_bytes": 2799,
+      "sha256": "2b667d13da3c08fea1b368b4cdf06a2d38248c7f588a9a6a6d0f322b82f61e6d"
+    },
+    {
+      "path": "04_figures/source_data/full500_per_gene_metrics.csv",
+      "size_bytes": 67852,
+      "sha256": "975642bc3690d0f6352f3472726cd3566d1123c94c897de2b782528f6680d287"
+    },
+    {
+      "path": "04_figures/source_data/per_gene_metrics.csv",
+      "size_bytes": 871,
+      "sha256": "12815b7b86ec9a6afea484e9fd1057236db446ec0c0757d6e12477dc95b33f8b"
+    },
+    {
+      "path": "04_figures/source_data/baselines.csv",
+      "size_bytes": 190,
+      "sha256": "c5ee2e3372967fe27d7df96d69fa56bea7d00214ba237d8b2b2b6eb90aad0ae5"
+    },
+    {
+      "path": "04_figures/source_data/seed_means.csv",
+      "size_bytes": 111,
+      "sha256": "8d6697b8320e77b320abd34ea58aef9895b0414b882fc2f2935712db5187c476"
+    },
+    {
+      "path": "04_figures/source_data/brainsmash_counts.csv",
+      "size_bytes": 94,
+      "sha256": "acc0b10c0e7afa6461bc19a2564839e0d67ec9694949c8c051b5139a9af10dd6"
+    },
+    {
+      "path": "04_figures/source_data/brainsmash_absr.csv",
+      "size_bytes": 575653,
+      "sha256": "4208391293ab54ca66c0eb813019c397086f0cc2bcd6eaa2b10fb971c7cb7fa2"
+    },
+    {
+      "path": "04_figures/source_data/brainsmash_triple_genes.txt",
+      "size_bytes": 543,
+      "sha256": "637c420b13ef70fa85b04f32d8a9641f88e78383deeffa3bd628436fc4c780b2"
+    },
+    {
+      "path": "04_figures/source_data/panel_selection_leakfree_summary.csv",
+      "size_bytes": 3081,
+      "sha256": "82c3c74802712479499974098e023e824aa6cf761e94f4b5d5acf637c510ddf1"
+    },
+    {
+      "path": "04_figures/source_data/panel_selection_random_subset_summary.csv",
+      "size_bytes": 2796,
+      "sha256": "0ecbb3c0c48adaad86f688d190b9a7b20fad263bfefa9fcf7901b26e4c87ec25"
+    }
+  ]
 }

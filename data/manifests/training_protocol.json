@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "status": "PENDING_RERUN",
+  "status": "FROZEN",
   "artifact_manifest": {
     "path": "data/manifests/paper_artifacts.json",
-    "sha256": null
+    "sha256": "1345b1f8e3038849a918613a3b2ef98549ac4d8d65a0d219edf3f21664e818f1"
   },
   "shared_protocol": {
     "inputs": [
@@ -74,8 +74,33 @@
         3,
         4
       ],
-      "target_store_sha256": null,
-      "artifact_root": "data/artifacts/model_runs/pilot20"
+      "target_store_sha256": "acb8b9455da94b867b6fc0db7e66db1398417eddc164ed2a7796f141a213d5ac",
+      "artifact_root": "data/artifacts/model_runs/pilot20",
+      "code_commit": [
+        "39c76a8a20bd66786fdf3c7c2d1f6a1537221406"
+      ],
+      "best_epochs": {
+        "s0": {
+          "L2R": 40,
+          "R2L": 94
+        },
+        "s1": {
+          "L2R": 39,
+          "R2L": 30
+        },
+        "s2": {
+          "L2R": 46,
+          "R2L": 29
+        },
+        "s3": {
+          "L2R": 67,
+          "R2L": 57
+        },
+        "s4": {
+          "L2R": 41,
+          "R2L": 53
+        }
+      }
     },
     "full500": {
       "output_genes": 500,
@@ -86,8 +111,33 @@
         3,
         4
       ],
-      "target_store_sha256": null,
-      "artifact_root": "data/artifacts/model_runs/full500"
+      "target_store_sha256": "e3bf3aa32292435f93ad43c69be935e6017e9dd332ab8ab3910c4a366a3e06ed",
+      "artifact_root": "data/artifacts/model_runs/full500",
+      "code_commit": [
+        "55b87fc5ade3b3985badcc3e9228eea0c6285887"
+      ],
+      "best_epochs": {
+        "s0": {
+          "L2R": 118,
+          "R2L": 115
+        },
+        "s1": {
+          "L2R": 115,
+          "R2L": 114
+        },
+        "s2": {
+          "L2R": 95,
+          "R2L": 120
+        },
+        "s3": {
+          "L2R": 105,
+          "R2L": 103
+        },
+        "s4": {
+          "L2R": 58,
+          "R2L": 101
+        }
+      }
     }
   },
   "grid": "CCFv3_50um_LR_DV_AP_228x160x264"

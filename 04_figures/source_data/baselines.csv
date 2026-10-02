@@ -1,0 +1,5 @@
+model,r,R2,R2_pos
+Global mean,0.0,-0.001952,0
+Pointwise ridge (6 contrasts),0.482052,0.236439,20
+Ridge + local texture features,0.559289,0.316584,20
+Five-member ensemble,0.787679,0.61352,20

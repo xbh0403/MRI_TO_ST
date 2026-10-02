@@ -36,12 +36,20 @@ Create the large memory-mapped cache first:
 
 Calibration is not reported for this scope analysis and is not run by run_all.sh.
 
-## Expected results: pending rerun
+## Expected results (frozen CCFv3-grid rerun)
 
-`EXPECTED` in config.py is `None`. Earlier summaries were computed from MRI and
-targets on the misaligned DevCCF grid and are not comparable; until values from
-a CCFv3 rerun are recorded, verify.py prints the observed summaries with
-`PENDING` and exits 0. With values recorded it exits nonzero on any miss.
+`EXPECTED` in config.py holds the five-member ensemble summaries, copied
+programmatically from `expected_results.json`. `PANEL=pilot20 python verify.py`
+and `PANEL=full500 python verify.py` recompute them from the saved predictions
+and exit nonzero on any miss (floats within 0.002, counts exact).
+
+| panel | mean r | median r | mean R² | r > 0 | R² > 0 |
+|---|---|---|---|---|---|
+| pilot20 | 0.788 | 0.783 | 0.614 | 20/20 | 20/20 |
+| full500 | 0.448 | 0.451 | 0.197 | 500/500 | 494/500 |
+
+Earlier summaries came from MRI and targets on the misaligned DevCCF grid and
+are not comparable.
 
 ## Outputs
 
@@ -125,6 +133,12 @@ Outputs:
 
 The summary marks folds whose ensembles are not evaluated yet as pending.
 
+Frozen result: the fold panels share 16/20 (L2R) and 17/20 (R2L) genes with the
+locked panel. Mean r, leakage-free vs locked: L2R 0.792 vs 0.785; R2L
+0.782 vs 0.790 (fold average 0.787 vs 0.788). The control arm
+(locked panel through the single-fold path) gives 0.785 (L2R; members bitwise identical to
+the locked run) and 0.805 (R2L), which sizes the seed-path noise on that fold.
+
 ### Random 20-gene subsets
 
 `make panel-vs-random` (after `evaluate500`) places the locked panel and both
@@ -134,12 +148,24 @@ and writes `data/artifacts/panel_selection/random_subset_summary.{json,csv}`. It
 exits 2 and writes nothing while `full500/ensemble_per_gene.csv` is missing.
 
 `make source-data` copies these tables to
-`04_figures/source_data/panel_selection_*.csv` only once complete. They are not
-in the frozen result manifests.
+`04_figures/source_data/panel_selection_*.csv` only once complete. The leakage-free
+summary and random-subset summary are hashed in `data/manifests/result_sources.json`
+and checked by `scripts/verify_results.py`. Frozen result: the locked panel's mean r
+in the 500-gene ensemble is 0.606, above all 10,000 random subsets (null mean 0.448).
 
 ## Receptive-field ablation
 
-> **Pending rerun** on the CCFv3 grid; no results are tracked.
+Frozen CCFv3-grid result (5-seed ensembles, 20-gene panel; compare across crop
+sizes only, see below):
+
+| field (voxels) | dense-crop r | dense-crop R² | centre r | centre R² |
+|---:|---:|---:|---:|---:|
+| 8 | 0.683 | 0.460 | 0.697 | 0.480 |
+| 14 | 0.697 | 0.481 | 0.722 | 0.517 |
+| 24 | 0.717 | 0.505 | 0.744 | 0.548 |
+| 44 | 0.724 | 0.513 | 0.754 | 0.562 |
+| 84 | 0.723 | 0.506 | 0.751 | 0.536 |
+| 124 | 0.755 | 0.559 | 0.791 | 0.614 |
 
 This ablation asks a simple biological and modeling question: **how much
 surrounding in-plane MRI context is useful for predicting spatial gene
@@ -314,3 +340,15 @@ By default the best checkpoint for both folds is retained. Set
 storage is limited. Outputs are written under
 ``data/artifacts/ablations/single_gene_full500``; the final files are
 ``single_gene_ablation.csv`` and ``summary.json``.
+
+Frozen CCFv3-grid result (seed 0 only, so compare with the seed-0 members of the
+joint models, not with the five-seed ensembles):
+
+| genes | single-gene models | 500-gene model, seed 0 | 20-gene model, seed 0 |
+|---|---|---|---|
+| all 500 (mean r) | 0.618 | 0.392 | |
+| all 500 (mean R²) | 0.377 | 0.166 | |
+| 20 panel genes (mean r) | 0.702 | 0.535 | 0.784 |
+
+Single-gene models beat the 500-gene seed-0 model on 446/500 genes; on the panel
+genes the 20-output joint model is best.

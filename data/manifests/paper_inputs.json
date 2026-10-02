@@ -2,7 +2,7 @@
   "schema_version": 2,
   "grid": "CCFv3_50um_LR_DV_AP_228x160x264",
   "manifest_date": "2026-10-01",
-  "description": "Inputs of the CCFv3-grid pipeline. External assets are hashed; derived assets are hashed once built and are 'pending' until then (scripts/verify_data.py reports pending instead of failing). Source redistribution terms must be confirmed before public release.",
+  "description": "Inputs of the CCFv3-grid pipeline. External assets are hashed; derived assets (grid assets, registered MRI, target stores) are hashed as built for the frozen CCFv3-grid rerun; the regenerable 500-gene training caches are checked by size/schema only. Source redistribution terms must be confirmed before public release.",
   "assets": [
     {
       "id": "p56_mri_archive",
@@ -159,9 +159,9 @@
       ],
       "source": "00_registration/register_devccf_to_ccfv3.py (`make register`)",
       "role": "model-input MRI contrast T2 resampled into CCFv3 50 um (228x160x264, LR/DV/AP)",
-      "size_bytes": null,
-      "sha256": null,
-      "status": "pending"
+      "size_bytes": 15237433,
+      "sha256": "33632e335af85091e1b9fd8f63d5c6de5f5817588a57e37aacd8190ddae60054",
+      "status": "built"
     },
     {
       "id": "mri_ADC_ccfv3_50um",
@@ -172,9 +172,9 @@
       ],
       "source": "00_registration/register_devccf_to_ccfv3.py (`make register`)",
       "role": "model-input MRI contrast ADC resampled into CCFv3 50 um (228x160x264, LR/DV/AP)",
-      "size_bytes": null,
-      "sha256": null,
-      "status": "pending"
+      "size_bytes": 14935143,
+      "sha256": "4e1fda7bfb8f4f6d698c179b62ec303857c54776a7a47341e9bcdb637822612f",
+      "status": "built"
     },
     {
       "id": "mri_DWI_ccfv3_50um",
@@ -185,9 +185,9 @@
       ],
       "source": "00_registration/register_devccf_to_ccfv3.py (`make register`)",
       "role": "model-input MRI contrast DWI resampled into CCFv3 50 um (228x160x264, LR/DV/AP)",
-      "size_bytes": null,
-      "sha256": null,
-      "status": "pending"
+      "size_bytes": 15201738,
+      "sha256": "a630277343ff489bb3c4777355664b1236ef40da663763e4eeeef4c576e8c85c",
+      "status": "built"
     },
     {
       "id": "mri_FA_ccfv3_50um",
@@ -198,9 +198,9 @@
       ],
       "source": "00_registration/register_devccf_to_ccfv3.py (`make register`)",
       "role": "model-input MRI contrast FA resampled into CCFv3 50 um (228x160x264, LR/DV/AP)",
-      "size_bytes": null,
-      "sha256": null,
-      "status": "pending"
+      "size_bytes": 17995890,
+      "sha256": "b3473678f1490e4c17cec469fb325248cb12dc637994f28f0fed3816ecbe46e0",
+      "status": "built"
     },
     {
       "id": "mri_A0_ccfv3_50um",
@@ -211,9 +211,9 @@
       ],
       "source": "00_registration/register_devccf_to_ccfv3.py (`make register`)",
       "role": "model-input MRI contrast A0 resampled into CCFv3 50 um (228x160x264, LR/DV/AP)",
-      "size_bytes": null,
-      "sha256": null,
-      "status": "pending"
+      "size_bytes": 14707880,
+      "sha256": "20faded88f51a891f07f296459fe4a548c604ddcc13b72087dee058e89f52e56",
+      "status": "built"
     },
     {
       "id": "mri_MTR_ccfv3_50um",
@@ -224,9 +224,9 @@
       ],
       "source": "00_registration/register_devccf_to_ccfv3.py (`make register`)",
       "role": "model-input MRI contrast MTR resampled into CCFv3 50 um (228x160x264, LR/DV/AP)",
-      "size_bytes": null,
-      "sha256": null,
-      "status": "pending"
+      "size_bytes": 15255742,
+      "sha256": "2f6065d0195a1b56025a14dd086ad16f71a3a4b60662448114de6d9d666af3d1",
+      "status": "built"
     },
     {
       "id": "target_store_selected20",
@@ -237,9 +237,9 @@
       ],
       "source": "shared/modeling/phase1/build_targets.py (`make targets20`)",
       "role": "20-gene prediction target on the CCFv3 grid",
-      "size_bytes": null,
-      "sha256": null,
-      "status": "pending"
+      "size_bytes": 275822361,
+      "sha256": "acb8b9455da94b867b6fc0db7e66db1398417eddc164ed2a7796f141a213d5ac",
+      "status": "built"
     },
     {
       "id": "target_store_full500",
@@ -250,9 +250,9 @@
       ],
       "source": "shared/modeling/phase1/build_targets.py --all-genes (`make targets500`)",
       "role": "targeted 500-gene prediction target on the CCFv3 grid",
-      "size_bytes": null,
-      "sha256": null,
-      "status": "pending"
+      "size_bytes": 2590907267,
+      "sha256": "e3bf3aa32292435f93ad43c69be935e6017e9dd332ab8ab3910c4a366a3e06ed",
+      "status": "built"
     },
     {
       "id": "full500_expression_cache",
@@ -263,9 +263,9 @@
       ],
       "source": "03_models/cache_targets.py (`make cache500`)",
       "role": "memory-mapped 500-gene training cache",
-      "size_bytes": null,
+      "size_bytes": 19261440128,
       "sha256": null,
-      "status": "pending",
+      "status": "built",
       "hash_policy": "size/schema only (regenerable cache)"
     },
     {
@@ -277,9 +277,9 @@
       ],
       "source": "03_models/cache_targets.py (`make cache500`)",
       "role": "memory-mapped 500-gene support cache",
-      "size_bytes": null,
+      "size_bytes": 4815360128,
       "sha256": null,
-      "status": "pending",
+      "status": "built",
       "hash_policy": "size/schema only (regenerable cache)"
     }
   ]
