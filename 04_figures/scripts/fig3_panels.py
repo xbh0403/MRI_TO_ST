@@ -1,115 +1,200 @@
-"""Figure 3 — MRI prediction across the full 500-gene MERFISH panel (three standalone panels,
-one file each). Message: predictive spatial signal extends far beyond the 20 selected markers,
-but MRI captures spatial topography more consistently than absolute magnitude.
+"""Figure 3: prediction accuracy of the U-Net ensemble (500 genes) across the 500-gene panel.
 
-  a — distribution of Pearson r     (breadth: genes with r > 0, mean / median)
-  b — distribution of raw R²        (limitation: genes with R² > 0, mean / median)
-  c — r vs R²                        (correlation != calibration; 20 selected markers highlighted)
+Three standalone panels, one file set each (PNG + SVG + PDF via figs2_common.save_panel), drawn at
+print size for a 180 mm-wide figure (three panels per row) and carrying no title or panel letter
+(the letters go on in the hand-assembled composite; the legend carries the message):
 
-Uses the same macaron palette as the other manuscript figures. Axis ranges cover the manuscript
-layout and widen automatically if the data fall outside it; all counts are computed from the CSV.
+  a  fig3a_r_distribution   histogram of per-gene Pearson r (n = 500 genes); zero (dotted line),
+                            mean (solid) and median (dashed) marked; number of genes with r > 0
+  b  fig3b_R2_distribution  the same for R²; number of genes with R² > 0
+  c  fig3c_r_vs_R2          per-gene Pearson r against R²; the genes of the 20-gene panel highlighted
+                            (lavender stars) and the best and worst of them (by r in this model) named
 
-    python fig3_panels.py --outdir fig3
+Per-gene values: Pearson r and R² on the held-out hemisphere, averaged over the two transfer
+directions (04_figures/source_data/full500_per_gene_metrics.csv, `make source-data`). Every printed
+number (means, medians, counts, the panel size and the gene names) is computed from that file.
+
+Not drawn: the random-subset null (10,000 random 20-gene subsets). data/artifacts/panel_selection/
+holds only the summary of their means (random_subset_summary.{csv,json}), not the means themselves,
+and the null is not re-simulated here.
+
+Colours follow the model colours of Fig. 4 (fig4_ablations.py, MODEL_COLOURS): both histograms are
+rose, the colour of the U-Net ensemble (500 genes); in c the 20-gene panel genes are lavender stars and
+the other genes gray dots, as in Fig. 4b,c.
+Lettering: 7 pt, Arial when installed, else DejaVu Sans (the rule of Figs. 1 and 2).
+
+    python fig3_panels.py --outdir ../generated/fig3
 """
 import argparse
 from pathlib import Path
-from repo_paths import REPO_ROOT
 
 import numpy as np
 import pandas as pd
 import matplotlib as mpl
 mpl.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib import font_manager
 from matplotlib.lines import Line2D
+from matplotlib.patches import Rectangle
 
-mpl.rcParams.update({"font.family": "sans-serif",
-                     "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans", "Liberation Sans"],
-                     "svg.fonttype": "none", "pdf.fonttype": 42, "font.size": 8,
-                     "axes.spines.right": False, "axes.spines.top": False, "axes.linewidth": 0.9})
+from repo_paths import REPO_ROOT
+from figs2_common import save_panel             # PNG + SVG + PDF, white background, editable text
 
+FONT_PT = 7.0                                   # one type size for all lettering (brief: 7 pt body)
+LINE_PT = 0.6                                   # axes, ticks and reference lines (>= 0.5 pt)
+# Arial when installed, else DejaVu Sans, resolved as in Figs. 1 and 2 (fig1_expression_map.py and
+# fig_prediction_maps.py, set_fonts). Only the family actually used is listed, so each SVG names the
+# font its layout, PNG and PDF were made with, and does not switch to Arial on a machine that has it.
+_INSTALLED = {f.name for f in font_manager.fontManager.ttflist}
+FONT_FAMILY = next((f for f in ("Arial", "DejaVu Sans") if f in _INSTALLED), "DejaVu Sans")
+mpl.rcParams.update({
+    "font.family": "sans-serif",
+    "font.sans-serif": [FONT_FAMILY],
+    "font.size": FONT_PT, "axes.labelsize": FONT_PT, "xtick.labelsize": FONT_PT,
+    "ytick.labelsize": FONT_PT, "legend.fontsize": FONT_PT, "legend.title_fontsize": FONT_PT,
+    "axes.linewidth": LINE_PT, "xtick.major.width": LINE_PT, "ytick.major.width": LINE_PT,
+    "xtick.major.size": 2.5, "ytick.major.size": 2.5, "xtick.major.pad": 1.5,
+    "ytick.major.pad": 1.5, "axes.labelpad": 2.0,
+    "axes.spines.right": False, "axes.spines.top": False,
+    "svg.fonttype": "none", "pdf.fonttype": 42,
+})
+
+# palette shared with Figs. 2 and 4 and Supplementary Fig. S1 (one colour per model, as in Fig. 4)
 INK, GREY, GREY_D = "#27364A", "#A8B1BA", "#65727E"
-MINT, MINT_D = "#A9D8C7", "#3F7B68"          # spatial pattern (Pearson r)
-ROSE, ROSE_D = "#E7ADC2", "#98546D"          # magnitude (raw R2)
-LAV, LAV_D = "#C4B4DF", "#66558C"            # selected-panel markers
+ROSE, ROSE_D = "#E7ADC2", "#98546D"             # U-Net ensemble (500 genes): r and R² histograms
+LAV, LAV_D = "#C4B4DF", "#66558C"               # genes of the 20-gene panel
+
 CSV = REPO_ROOT / "04_figures" / "source_data" / "full500_per_gene_metrics.csv"
+STEMS = {"a": "fig3a_r_distribution", "b": "fig3b_R2_distribution", "c": "fig3c_r_vs_R2"}
+
+MM = 1.0 / 25.4                                 # inches per mm
+SAVE_PAD_IN = 0.05                              # white margin save_panel adds around the panel
+# axes box inside the figure (mm): left, bottom, right, top margins hold the tick and axis labels
+MARGIN_MM = dict(left=9.0, bottom=8.0, right=1.5, top=1.0)
+BIN_W = 0.025                                   # histogram bin width (r and R²), edges on multiples
+R_TICKS = (0.0, 0.2, 0.4, 0.6, 0.8)
+R2_TICKS = (0.0, 0.2, 0.4, 0.6)
+ZERO_LS, MEDIAN_LS = (0, (1, 1.5)), (0, (3.0, 1.5))
 
 
-def letter(ax, s):
-    ax.text(-0.17, 1.06, s, transform=ax.transAxes, fontsize=12, fontweight="bold", va="bottom", ha="left", color=INK)
+def load(csv):
+    """Per-gene r and R² of the 500-gene ensemble, gene names and the 20-gene-panel flag."""
+    d = pd.read_csv(csv)
+    need = {"gene", "selected_panel_gene", "fold_mean_r", "fold_mean_r2"}
+    missing = need - set(d.columns)
+    if missing or d["gene"].duplicated().any():
+        raise ValueError(f"invalid per-gene table {csv}: missing={sorted(missing)}")
+    r, r2 = d["fold_mean_r"].to_numpy(float), d["fold_mean_r2"].to_numpy(float)
+    if not (np.isfinite(r).all() and np.isfinite(r2).all()):
+        raise ValueError(f"non-finite r or R² in {csv}")
+    sel = d["selected_panel_gene"].astype(str).str.strip().str.lower().isin(["1", "true", "yes"])
+    return d["gene"].to_numpy(str), r, r2, sel.to_numpy()
 
 
-def span(v, lo, hi, pad=0.02):
-    """Manuscript axis range [lo, hi], widened to include all values."""
-    return min(lo, float(np.min(v)) - pad), max(hi, float(np.max(v)) + pad)
+def bin_edges(v, w=BIN_W):
+    """Edges on multiples of w covering the data and zero."""
+    lo = np.floor(min(float(v.min()), 0.0) / w)
+    hi = np.ceil(float(v.max()) / w)
+    return np.arange(lo, hi + 1) * w
 
 
-def title(ax, s):
-    ax.set_title(s, fontsize=8.5, fontweight="bold", color=INK, pad=6)
+def new_panel(width_mm, height_mm):
+    """Figure whose saved file (with save_panel's margin) is width_mm x height_mm, one axes box."""
+    w = width_mm - 2 * SAVE_PAD_IN / MM
+    h = height_mm - 2 * SAVE_PAD_IN / MM
+    fig = plt.figure(figsize=(w * MM, h * MM))
+    m = MARGIN_MM
+    ax = fig.add_axes([m["left"] / w, m["bottom"] / h,
+                       (w - m["left"] - m["right"]) / w, (h - m["bottom"] - m["top"]) / h])
+    # invisible frame over the whole figure, so the tight bounding box is the figure itself and
+    # every panel prints at the same size whatever its tick labels
+    fig.add_artist(Rectangle((0, 0), 1, 1, transform=fig.transFigure, fill=False,
+                             edgecolor="none", linewidth=0))
+    return fig, ax
 
 
-def panel_a(r, out):
-    fig, ax = plt.subplots(figsize=(3.7, 3.1))
-    ax.grid(axis="y", color="#ECEEF0", lw=0.6); ax.set_axisbelow(True)
-    ax.hist(r, bins=np.linspace(*span(r, -0.2, 0.7), 37), color=MINT, edgecolor=MINT_D, linewidth=0.5, zorder=2)
-    ax.axvline(0, color=GREY_D, lw=0.9, ls=(0, (3, 2)), zorder=3)
-    ax.axvline(r.mean(), color=MINT_D, lw=1.3, zorder=4)
-    ax.axvline(np.median(r), color=MINT_D, lw=1.1, ls=(0, (2, 2)), zorder=4)
-    ax.text(0.97, 0.95, f"{int((r > 0).sum())} / {len(r)} genes  r > 0\nmean {r.mean():.3f}  ·  median {np.median(r):.3f}",
-            transform=ax.transAxes, ha="right", va="top", fontsize=7.5, color=INK,
-            bbox=dict(boxstyle="round,pad=0.3", fc="white", ec=GREY, lw=0.6, alpha=0.9))
-    ax.set_xlabel("Fold-averaged Pearson r"); ax.set_ylabel("genes")
-    fig.tight_layout(); fig.savefig(out, dpi=300, bbox_inches="tight", transparent=True); plt.close(fig)
-    print("Wrote:", out)
+def distribution(v, fill, edge, xlabel, symbol, ticks, legend_loc, size):
+    """Histogram of a per-gene metric with zero, mean and median marked and the count above zero."""
+    mean, median, npos, n = float(v.mean()), float(np.median(v)), int((v > 0).sum()), v.size
+    e = bin_edges(v)
+    fig, ax = new_panel(*size)
+    counts, _, _ = ax.hist(v, bins=e, color=fill, edgecolor=edge, linewidth=0.5, zorder=2)
+    # reference lines stop just above the tallest bar, leaving the top band to the legend
+    top = 1.06 * counts.max()
+    ax.vlines(0.0, 0, top, color=GREY_D, lw=LINE_PT, ls=ZERO_LS, zorder=1)
+    ax.vlines(mean, 0, top, color=INK, lw=0.9, zorder=3)
+    ax.vlines(median, 0, top, color=INK, lw=0.9, ls=MEDIAN_LS, zorder=4)
+    ax.set_xlim(e[0] - 2 * BIN_W, e[-1] + BIN_W)
+    ax.set_ylim(0, 1.5 * counts.max())
+    ax.set_xticks(ticks)
+    ax.yaxis.set_major_locator(mpl.ticker.MaxNLocator(nbins=4, integer=True))
+    ax.set_xlabel(xlabel); ax.set_ylabel("Number of genes")
+    handles = [Line2D([], [], color=INK, lw=0.9, label=f"Mean {mean:.3f}"),
+               Line2D([], [], color=INK, lw=0.9, ls=MEDIAN_LS, label=f"Median {median:.3f}")]
+    ax.legend(handles=handles, loc=legend_loc, frameon=False, handlelength=1.8,
+              handletextpad=0.5, borderaxespad=0.2, labelspacing=0.25,
+              title=f"{symbol} > 0: {npos} of {n} genes",
+              alignment="left" if "left" in legend_loc else "right")
+    printed = {"mean": f"{mean:.3f}", "median": f"{median:.3f}", f"{symbol} > 0": f"{npos} of {n}"}
+    return fig, printed
 
 
-def panel_b(r2, out):
-    fig, ax = plt.subplots(figsize=(3.7, 3.1))
-    ax.grid(axis="y", color="#ECEEF0", lw=0.6); ax.set_axisbelow(True)
-    ax.hist(r2, bins=np.linspace(*span(r2, -0.45, 0.30), 31), color=ROSE, edgecolor=ROSE_D, linewidth=0.5, zorder=2)
-    ax.axvline(0, color=GREY_D, lw=1.1, ls=(0, (3, 2)), zorder=3)
-    ax.axvline(r2.mean(), color=ROSE_D, lw=1.3, zorder=4)
-    ax.axvline(np.median(r2), color=ROSE_D, lw=1.1, ls=(0, (2, 2)), zorder=4)
-    ax.text(0.03, 0.95, f"{int((r2 > 0).sum())} / {len(r2)} genes  R² > 0\nmean {r2.mean():.3f}  ·  median {np.median(r2):.3f}",
-            transform=ax.transAxes, ha="left", va="top", fontsize=7.5, color=INK,
-            bbox=dict(boxstyle="round,pad=0.3", fc="white", ec=GREY, lw=0.6, alpha=0.9))
-    ax.set_xlabel("Fold-averaged raw R²"); ax.set_ylabel("genes")
-    fig.tight_layout(); fig.savefig(out, dpi=300, bbox_inches="tight", transparent=True); plt.close(fig)
-    print("Wrote:", out)
-
-
-def panel_c(r, r2, sel, out):
-    fig, ax = plt.subplots(figsize=(3.9, 3.4))
-    ylo, yhi = span(r2, -0.45, 0.30)
-    ax.set_xlim(*span(r, -0.25, 0.72)); ax.set_ylim(ylo, yhi)
-    ax.axhspan(ylo, 0, color="#F2F3F5", zorder=0)                        # R² ≤ 0 zone
-    pos, neg = r2 > 0, r2 <= 0
-    ax.scatter(r[neg & ~sel], r2[neg & ~sel], s=14, marker="o", facecolor=GREY, edgecolor=GREY_D,
-               linewidth=0.4, alpha=0.85, zorder=2, label="R² ≤ 0")
-    ax.scatter(r[pos & ~sel], r2[pos & ~sel], s=14, marker="o", facecolor=MINT, edgecolor=MINT_D,
-               linewidth=0.4, alpha=0.9, zorder=3, label="R² > 0")
-    ax.scatter(r[sel], r2[sel], s=42, marker="*", facecolor=LAV, edgecolor=LAV_D, linewidth=0.6,
-               zorder=5, label="selected 20-gene panel")
-    ax.axhline(0, color=GREY_D, lw=0.9, ls=(0, (3, 2)), zorder=1)
-    ax.axvline(0, color=GREY_D, lw=0.9, ls=(0, (3, 2)), zorder=1)
-    ax.set_xlabel("Fold-averaged Pearson r"); ax.set_ylabel("Fold-averaged raw R²")
-    ax.annotate("recognizable pattern,\nmagnitude not recovered", xy=(0.5, -0.08), xytext=(0.30, -0.34),
-                fontsize=6.8, color=GREY_D, ha="center",
-                arrowprops=dict(arrowstyle="->", color=GREY_D, lw=0.8))
-    ax.legend(loc="upper left", frameon=False, fontsize=7, handletextpad=0.3, borderaxespad=0.3)
-    fig.tight_layout(); fig.savefig(out, dpi=300, bbox_inches="tight", transparent=True); plt.close(fig)
-    print("Wrote:", out)
+def scatter(genes, r, r2, sel, size):
+    """Per-gene r against R²; the 20-gene panel highlighted, its best and worst gene named."""
+    fig, ax = new_panel(*size)
+    er, er2 = bin_edges(r), bin_edges(r2)
+    ax.set_xlim(er[0] - 2 * BIN_W, er[-1] + BIN_W)      # same r range as panel a
+    ax.set_ylim(er2[0] - 2 * BIN_W, er2[-1] + BIN_W)    # same R² range as panel b
+    for line in (ax.axvline, ax.axhline):                # r = 0 and R² = 0
+        line(0.0, color=GREY_D, lw=LINE_PT, ls=ZERO_LS, zorder=1)
+    ax.scatter(r[~sel], r2[~sel], s=5, marker="o", facecolor=GREY, edgecolor="none", alpha=0.75,
+               zorder=2, rasterized=True)
+    ax.scatter(r[sel], r2[sel], s=26, marker="*", facecolor=LAV, edgecolor=LAV_D, linewidth=0.5,
+               zorder=4)
+    idx = np.flatnonzero(sel)
+    best, worst = idx[np.argmax(r[idx])], idx[np.argmin(r[idx])]
+    # best: to its left, beside the top of the cloud; worst: into the empty area below R² = 0
+    for i, (dx, dy, ha) in ((best, (-6, 0, "right")), (worst, (8, -9, "left"))):
+        ax.annotate(genes[i], xy=(r[i], r2[i]), xytext=(dx, dy), textcoords="offset points",
+                    ha=ha, va="center", fontstyle="italic", zorder=5,
+                    arrowprops=dict(arrowstyle="-", color="black", lw=0.5, shrinkA=1, shrinkB=3))
+    ax.set_xticks(R_TICKS); ax.set_yticks(R2_TICKS)
+    ax.set_xlabel("Pearson r"); ax.set_ylabel("R²")
+    handles = [Line2D([], [], ls="none", marker="*", ms=6, mfc=LAV, mec=LAV_D, mew=0.5,
+                      label=f"{int(sel.sum())}-gene panel"),
+               Line2D([], [], ls="none", marker="o", ms=2.6, mfc=GREY, mec="none", alpha=0.75,
+                      label="Other genes")]
+    # legend in the empty low-r / high-R² corner, starting right of the r = 0 line
+    x0 = (0.0 - ax.get_xlim()[0]) / np.diff(ax.get_xlim())[0]
+    ax.legend(handles=handles, loc="upper left", bbox_to_anchor=(x0 + 0.02, 1.0), frameon=False,
+              handletextpad=0.3, borderaxespad=0.2, labelspacing=0.3)
+    printed = {"panel size": int(sel.sum()), "best": f"{genes[best]} (r {r[best]:.3f}, R² {r2[best]:.3f})",
+               "worst": f"{genes[worst]} (r {r[worst]:.3f}, R² {r2[worst]:.3f})"}
+    return fig, printed
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--outdir", required=True)
-    a = ap.parse_args(); out = Path(a.outdir); out.mkdir(parents=True, exist_ok=True)
-    d = pd.read_csv(CSV)
-    r, r2 = d["fold_mean_r"].to_numpy(), d["fold_mean_r2"].to_numpy()
-    sel = d["selected_panel_gene"].astype(str).str.lower().isin(["true", "1", "yes"]).to_numpy()
-    print(f"n={len(d)} | selected-panel genes={sel.sum()} | r>0={(r>0).sum()} | R2>0={(r2>0).sum()}")
-    panel_a(r, out / "panel_a_r_dist.png")
-    panel_b(r2, out / "panel_b_r2_dist.png")
-    panel_c(r, r2, sel, out / "panel_c_r_vs_r2.png")
+    ap = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
+    ap.add_argument("--outdir", required=True, type=Path, help="output folder, e.g. ../generated/fig3")
+    ap.add_argument("--width-mm", type=float, default=58.0, help="printed width of each saved panel")
+    ap.add_argument("--height-mm", type=float, default=48.0, help="printed height of each saved panel")
+    ap.add_argument("--dpi", type=int, default=600, help="PNG resolution and that of rasterized layers")
+    a = ap.parse_args()
+    a.outdir.mkdir(parents=True, exist_ok=True)
+    size = (a.width_mm, a.height_mm)
+
+    genes, r, r2, sel = load(CSV)
+    print(f"font: {FONT_FAMILY}")
+    print(f"n = {r.size} genes, 20-gene panel genes = {int(sel.sum())}")
+    fig, pa = distribution(r, ROSE, ROSE_D, "Pearson r", "r", R_TICKS, "upper left", size)
+    save_panel(fig, a.outdir / f"{STEMS['a']}.png", dpi=a.dpi, pad=SAVE_PAD_IN)
+    fig, pb = distribution(r2, ROSE, ROSE_D, "R²", "R²", R2_TICKS, "upper right", size)
+    save_panel(fig, a.outdir / f"{STEMS['b']}.png", dpi=a.dpi, pad=SAVE_PAD_IN)
+    fig, pc = scatter(genes, r, r2, sel, size)
+    save_panel(fig, a.outdir / f"{STEMS['c']}.png", dpi=a.dpi, pad=SAVE_PAD_IN)
+    for k, p in zip("abc", (pa, pb, pc)):
+        print(f"printed in {STEMS[k]}: {p}")
+    print(f"20-gene panel mean in this model: r {r[sel].mean():.3f}, R² {r2[sel].mean():.3f} (not printed)")
 
 
 if __name__ == "__main__":
