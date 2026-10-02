@@ -45,13 +45,19 @@ def build_knn_cache(coords_mm, knn=DEFAULT_KNN):
 
 # --------------------------------------------------------------------------- per-gene null
 def cached_sampled_class():
-    """brainsmash Sampled with two exact shortcuts in smooth_map, which runs 5x per surrogate.
+    """brainsmash Sampled whose two per-surrogate hot spots reuse memory, with identical results.
 
-    The distance-kernel weights (and their row sums) depend only on D and k, never on the map,
-    so they are computed once per k. The k-nearest-neighbour gather of a permuted map is done
-    once at the largest k and sliced for the smaller ones (each is a prefix of it). Every
-    element and reduction is the same as in brainsmash 0.11.0, so surrogates are bitwise
-    identical (test_brainsmash_corr checks this); it is ~1.8x faster on the paper grid."""
+    smooth_map (5 calls per surrogate): the distance-kernel weights and their row sums depend
+    only on D and k, never on the map, so they are computed once per k; the k-nearest-neighbour
+    gather of a permuted map is taken once at the largest k (each smaller k is a prefix of it);
+    products go into preallocated buffers. smooth_variogram (5 calls per surrogate) evaluates
+    the same expressions into preallocated buffers instead of ~1 GB of fresh temporaries.
+
+    Every element is computed by the same ufunc in the same dtype, every array an ufunc or
+    reduction sees is C-contiguous like the original temporaries, and inputs with NaNs or
+    masks fall back to brainsmash, so surrogates are bitwise identical to brainsmash 0.11.0
+    (test_brainsmash_corr checks this). Without the fresh allocations a surrogate no longer
+    page-faults gigabytes of memory, which is what made the original slow on a busy node."""
     from brainsmash.mapgen.sampled import Sampled
 
     class CachedSampled(Sampled):
@@ -59,15 +65,61 @@ def cached_sampled_class():
             kmax = max(int(d * self._knn) for d in self._deltas)
             if np.ma.isMaskedArray(x) or k > kmax:
                 return super().smooth_map(x, k)
-            cache = self.__dict__.setdefault("_kernel_cache", {})
-            if k not in cache:
+            st = self.__dict__.setdefault("_smooth_state", {"kernels": {}, "prod": {}})
+            if k not in st["kernels"]:
                 w = self._kernel(self._D[:, :k])
-                cache[k] = (w, w.sum(axis=1))
-            weights, wsum = cache[k]
-            # The cache holds a reference to x, so a later map can never reuse its id.
-            if self.__dict__.get("_gather_src") is not x:
-                self._gather_src, self._gather = x, x[self._index[:, :kmax]]
-            return (weights * self._gather[:, :k]).sum(axis=1) / wsum
+                st["kernels"][k] = (w, w.sum(axis=1))
+                st["prod"][k] = np.empty(w.shape, dtype=np.result_type(w, x))
+            weights, wsum = st["kernels"][k]
+            # The state holds a reference to x, so a later map can never reuse its id.
+            if st.get("src") is not x:
+                idx = self._index[:, :kmax]
+                if st.get("gather") is None or st["gather"].dtype != x.dtype:
+                    st["gather"] = np.empty(idx.shape, dtype=x.dtype)
+                np.take(x, idx, out=st["gather"])
+                st["src"] = x
+            prod = st["prod"][k]
+            np.multiply(weights, st["gather"][:, :k], out=prod)
+            return prod.sum(axis=1) / wsum
+
+        def smooth_variogram(self, u, v, return_h=False):
+            if len(u) != len(v):
+                raise ValueError("u and v must have same number of elements")
+            if (np.ma.isMaskedArray(u) or np.ma.isMaskedArray(v)
+                    or np.isnan(u).any() or np.isnan(v).any()):
+                return super().smooth_variogram(u, v, return_h=return_h)
+            h = self._h[:, None]
+            nh, n = len(self._h), len(u)
+            # dtypes of the reference expressions, probed on one element
+            p_du = np.abs(u[:1] - h)
+            p_t = 2.68 * p_du / self._b
+            p_w = np.exp(-np.square(p_t) / 2)
+            p_wv = p_w * v[None, :1]
+            if p_w.dtype != p_t.dtype:
+                return super().smooth_variogram(u, v, return_h=return_h)
+            st = self.__dict__.setdefault("_variogram_state", {})
+            dts = (p_du.dtype, p_t.dtype, p_wv.dtype)
+            if st.get("dtypes") != dts or st["du"].size < nh * n:
+                cap = int(nh * n * 1.25)                  # grows only until the largest n is seen
+                st.update(dtypes=dts, du=np.empty(cap, dts[0]), w=np.empty(cap, dts[1]),
+                          wv=np.empty(cap, dts[2]))
+            du = st["du"][:nh * n].reshape(nh, n)        # C-contiguous views of flat buffers
+            w = st["w"][:nh * n].reshape(nh, n)
+            wv = st["wv"][:nh * n].reshape(nh, n)
+            np.subtract(u, h, out=du)
+            np.abs(du, out=du)                           # du = |u - h|
+            np.multiply(2.68, du, out=w)
+            np.divide(w, self._b, out=w)                 # 2.68 * du / b
+            np.square(w, out=w)
+            np.negative(w, out=w)
+            np.divide(w, 2, out=w)
+            np.exp(w, out=w)                             # w = exp(-(2.68 du / b)^2 / 2)
+            np.multiply(w, v[None, :], out=wv)
+            # no NaNs in w or wv here, so nansum == sum over the same C-contiguous values
+            output = wv.sum(axis=1) / w.sum(axis=1)
+            if not return_h:
+                return output
+            return output, self._h
 
     return CachedSampled
 
