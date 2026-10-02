@@ -36,6 +36,7 @@ target_store*.h5
 data/external/
 data/derived/
 data/artifacts/
+data/artifacts_support3/
 !data/manifests/
 !data/manifests/**
 04_figures/generated/
