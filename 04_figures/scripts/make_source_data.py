@@ -22,6 +22,7 @@ RUN500 = ART / "model_runs" / "full500"
 BASE = ART / "baselines" / "hemisphere_transfer" / "summary.csv"
 SMASH = ART / "brainsmash" / "mri_multicontrast_bin50um_correlation_smash.csv"
 SMASH_META = ART / "brainsmash" / "primary_preflight.json"
+PANEL_SELECTION = ART / "panel_selection"      # 03_models/analyze_panel_selection.py (optional)
 
 METRIC_COLUMNS = {
     "gene", "l2r_n", "l2r_r", "l2r_r2", "r2l_n", "r2l_r", "r2l_r2",
@@ -128,6 +129,28 @@ def brainsmash_derivatives():
     (SRC / "brainsmash_triple_genes.txt").write_text("\n".join(sorted(triple)) + "\n")
 
 
+def panel_selection_tables():
+    """Optional supplement: copy the panel-selection tables only once complete (not required).
+    The leakage-free tables are written while models are still pending, so they are copied only
+    when leakfree_summary.json reports every fold complete; a stale copy is removed otherwise."""
+    summary = PANEL_SELECTION / "leakfree_summary.json"
+    status = json.loads(summary.read_text()).get("status") if summary.exists() else None
+    leakfree_done = isinstance(status, dict) and bool(status) and all(
+        v == "complete" for v in status.values())
+    for name, ready, target in (
+            ("leakfree_summary.csv", leakfree_done, "leakfree-train leakfree-evaluate"),
+            ("leakfree_per_gene.csv", leakfree_done, "leakfree-train leakfree-evaluate"),
+            ("random_subset_summary.csv", True, "panel-vs-random")):
+        source, dest = PANEL_SELECTION / name, SRC / f"panel_selection_{name}"
+        if source.exists() and ready:
+            dest.write_bytes(source.read_bytes())
+            print(f"wrote {dest} from {source}")
+        else:
+            dest.unlink(missing_ok=True)
+            print(f"skipped optional {source} ({'pending' if source.exists() else 'missing'}; "
+                  f"run `make {target}`)")
+
+
 def main():
     argparse.ArgumentParser(description=__doc__.strip().splitlines()[0]).parse_args()
     SRC.mkdir(parents=True, exist_ok=True)
@@ -136,6 +159,7 @@ def main():
     baseline_derivative()
     seed_derivative()
     brainsmash_derivatives()
+    panel_selection_tables()
     print(f"source data ready: {SRC}")
 
 

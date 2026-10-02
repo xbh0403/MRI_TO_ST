@@ -28,7 +28,20 @@ CONTRASTS = list(SC.MRI_CONTRASTS_NO_TEMPLATE)
 #                  data/genes_full500.json); writes to data/artifacts/model_runs/full500/.
 PANEL = os.environ.get("PANEL", "pilot20")
 PANEL20 = SC.load_target_genes()
-if PANEL == "full500":
+# Opt-in custom gene list (leakage-free fold panels): PANEL_FILE=<one gene per line> overrides
+# GENES. It needs explicit TARGET_STORE and RUNS_DIR, and PANEL must then be a label other than
+# pilot20/full500 (e.g. leakfree_L2R). Unset (default) -> the two locked panels below, unchanged.
+PANEL_FILE = os.environ.get("PANEL_FILE")
+if PANEL_FILE:
+    if PANEL in ("pilot20", "full500"):
+        raise ValueError("PANEL_FILE needs a custom PANEL label (e.g. PANEL=leakfree_L2R)")
+    if not (os.environ.get("TARGET_STORE") and os.environ.get("RUNS_DIR")):
+        raise ValueError("PANEL_FILE needs explicit TARGET_STORE and RUNS_DIR")
+    GENES = [g.strip() for g in Path(PANEL_FILE).read_text().splitlines() if g.strip()]
+    if not GENES or len(set(GENES)) != len(GENES):
+        raise ValueError(f"PANEL_FILE {PANEL_FILE}: empty or duplicated genes")
+    _DEFAULT_STORE = _DEFAULT_RUNS = None
+elif PANEL == "full500":
     import json
     GENES = json.loads((REPO / "data" / "genes_full500.json").read_text())
     _DEFAULT_STORE = _TARGETS_DIR / "target_store_full500.h5"
@@ -41,6 +54,23 @@ else:
     raise ValueError(f"unknown PANEL {PANEL!r} (use pilot20 or full500)")
 TARGET_STORE = Path(os.environ.get("TARGET_STORE", _DEFAULT_STORE))
 RUNS = Path(os.environ.get("RUNS_DIR", _DEFAULT_RUNS))
+
+# Outer folds trained by train.py (fold id -> training hemisphere). Opt-in TRAIN_FOLDS=L2R (or
+# R2L) trains one fold only. A restriction is accepted only together with PANEL_FILE (custom
+# PANEL label, TARGET_STORE and RUNS_DIR), so it can never half-overwrite a locked pilot20/full500
+# member. Unset or empty (default) = both folds, unchanged.
+FOLD_SIDES = {"L2R": "left", "R2L": "right"}
+TRAIN_FOLDS = list(FOLD_SIDES)
+_TRAIN_FOLDS_ENV = os.environ.get("TRAIN_FOLDS", "").strip()
+if _TRAIN_FOLDS_ENV:
+    _requested = [f.strip() for f in _TRAIN_FOLDS_ENV.split(",") if f.strip()]
+    if not _requested or any(f not in FOLD_SIDES for f in _requested) \
+            or len(set(_requested)) != len(_requested):
+        raise ValueError(f"TRAIN_FOLDS must be a subset of L2R,R2L, got {_TRAIN_FOLDS_ENV!r}")
+    TRAIN_FOLDS = [f for f in FOLD_SIDES if f in _requested]          # canonical L2R, R2L order
+    if TRAIN_FOLDS != list(FOLD_SIDES) and not PANEL_FILE:
+        raise ValueError("TRAIN_FOLDS restriction requires PANEL_FILE (custom PANEL, TARGET_STORE "
+                         "and RUNS_DIR); the locked pilot20/full500 members always train both folds")
 
 # Leakage-free hemisphere-transfer split + inner validation block.
 HEMI_BUFFER = SC.HEMISPHERE_BUFFER_VOXELS   # 5 voxels excluded on each side of the midline

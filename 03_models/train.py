@@ -162,7 +162,7 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     out_dir = C.RUNS / C.tag(a.seed); out_dir.mkdir(parents=True, exist_ok=True)
     rows, fold_provenance = [], {}
-    for fid, side in [("L2R", "left"), ("R2L", "right")]:
+    for fid, side in [(f, s) for f, s in [("L2R", "left"), ("R2L", "right")] if f in C.TRAIN_FOLDS]:
         print(f"[{out_dir.name}] fold {fid} (train {side})", flush=True)
         fold_rows, fold_info = train_fold(side, device, out_dir)
         rows += [(fid, *r) for r in fold_rows]
@@ -211,6 +211,11 @@ def main():
             "platform": platform.platform(), "git_commit": _git_commit(),
         },
     }
+    if C.PANEL_FILE:                                  # opt-in custom panel (absent by default)
+        from pathlib import Path
+        metadata["panel_file"] = _file_record(Path(C.PANEL_FILE))
+    if C.TRAIN_FOLDS != ["L2R", "R2L"]:               # opt-in single-fold run (absent by default)
+        metadata["trained_folds"] = list(C.TRAIN_FOLDS)
     (out_dir / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
     print(f"[{out_dir.name}] mean test r = {mean_r:.4f}", flush=True)
 

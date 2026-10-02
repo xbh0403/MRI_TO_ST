@@ -88,6 +88,7 @@ by `make verify`.
 | models | `make train20 train500 NGPU=8` then `make evaluate20 evaluate500` | `data/artifacts/model_runs/` |
 | baselines | `make baselines` | `data/artifacts/baselines/hemisphere_transfer/` |
 | ablations | `make ablate-receptive-field ablate-single-gene NGPU=8` | `data/artifacts/ablations/` |
+| panel checks | `make rank-genes-hemi leakfree-targets leakfree-train leakfree-summary`, `make panel-vs-random` | `data/artifacts/panel_selection/` |
 | association | `make association-preflight` then `make association NWORKERS=64` | `data/artifacts/brainsmash/` |
 | lineage | `make verify-lineage` | exact model/baseline held-out lineage |
 | figures | `make figures` | `04_figures/source_data/` and `04_figures/generated/` |
@@ -124,15 +125,35 @@ The ranking uses all voxels in both hemispheres and no model. It never sees
 model predictions, but it does see the expression of each fold's held-out
 hemisphere. See `01_exploration/gene_selection.py`.
 
+Two supplementary checks of the selection (methods otherwise unchanged):
+
+- Leakage-free fold panels. `make rank-genes-hemi` reruns the same ranking on
+  each fold's training-hemisphere region only (the 03_models split: same
+  midline and 5-voxel buffer; left = L2R, right = R2L) and writes
+  `data/derived/panel/hemi_{left,right}/panel20.txt`. `make leakfree-targets`
+  builds their target stores with the production builder,
+  `make leakfree-train GPU_LIST="..."` trains and evaluates each fold's 5-seed
+  ensemble for that fold only (`03_models/run_leakfree_panel.sh`), and
+  `make leakfree-summary` compares it with the locked-panel ensemble on the
+  same fold, including per-gene paired differences on the shared genes
+  (`data/artifacts/panel_selection/leakfree_summary.{json,csv}`,
+  `leakfree_per_gene.csv`). The optional `make leakfree-control-train` trains
+  the locked panel through the same single-fold path to separate the training
+  path and random state from the panel change (see `03_models/README.md`).
+- Random subsets. `make panel-vs-random` (after `evaluate500`) places the
+  locked and fold panels in the distribution of 10,000 random 20-gene subsets
+  of the 500-gene ensemble
+  (`data/artifacts/panel_selection/random_subset_summary.{json,csv}`).
+
 ## Repository map
 
 | path | role |
 |---|---|
 | 00_registration | DevCCF P56 MRI -> native CCFv3 registration and its QC |
 | shared/modeling | grid config, the single cell -> voxel mapping, loaders, axis audit, target builder |
-| 01_exploration | gene ranking / panel selection, processed-log2 BrainSMASH |
+| 01_exploration | gene ranking / panel selection (and fold-internal panels), processed-log2 BrainSMASH |
 | 02_baselines | no-input null and MRI-only ridge comparators |
-| 03_models | locked 20-/500-output U-Net, caching, training, evaluation, calibration, ablations |
+| 03_models | locked 20-/500-output U-Net, caching, training, evaluation, calibration, ablations, panel-selection checks |
 | 04_figures | source-data builder and the manuscript figure scripts (Fig. 1-4, Supplementary Figs. S1-S2) |
 | scripts | grid-asset builder, data/result gates, manifests, synthetic model smoke test |
 

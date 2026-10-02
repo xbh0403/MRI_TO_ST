@@ -31,6 +31,20 @@ and that every hardcoded panel copy equals it.
 Leakage: the ranking uses all voxels in both hemispheres and no model. It never
 sees model predictions, but it does see test-hemisphere expression.
 
+Fold-internal (leakage-free) panels, a supplementary check:
+
+    make rank-genes-hemi   # rank_genes.py --hemisphere {left,right} -> data/derived/panel/hemi_<side>/
+
+`--hemisphere left|right` runs the same ranking on only the voxels of that
+hemisphere's training region in the 03_models hemisphere-transfer split
+(`build_hemisphere_region_masks` on the annotation > 0 mask: same midline and
+five-voxel buffer; left is the L2R training side, right the R2L one). It writes
+the same three files plus `panel20.txt` (top 20, rank order) under
+`hemi_<side>/`; its `ranking_meta.json` also records the side, fold, midline,
+buffer, region size and panel. Without the flag nothing changes. The models
+trained on these panels live in `03_models` (`make leakfree-targets
+leakfree-train`; see its README).
+
 This is not the BrainSMASH endpoint below (processed-log2 cell means in bins
 with at least ten cells); that table gives a different top 20 and is not used
 for selection.

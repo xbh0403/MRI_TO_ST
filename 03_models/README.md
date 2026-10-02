@@ -64,6 +64,79 @@ run_all.sh uses deterministic algorithms and CUBLAS_WORKSPACE_CONFIG, defaults
 to one GPU, tracks every background PID, and never evaluates after a failed
 training job.
 
+## Panel-selection checks (supplement)
+
+Two checks of the 20-gene selection. The locked panel, its models and the
+default behaviour of every script are unchanged.
+
+### Leakage-free fold panels
+
+The locked panel is ranked over both hemispheres, so each fold's held-out
+hemisphere influenced which genes were selected. `make rank-genes-hemi`
+(01_exploration) reruns the ranking on each fold's training-hemisphere region
+only (same midline and five-voxel buffer as this split), and
+`make leakfree-targets` builds each fold panel's target store with the
+production builder. Then
+
+    make leakfree-train PYTHON=/path/to/python GPU_LIST="4 4 5 5"
+
+trains each fold's five-seed ensemble for that fold only (L2R panel: train
+left, test right; R2L panel: train right, test left) with the locked recipe,
+evaluates it, and `make leakfree-evaluate` (or `make leakfree-summary`)
+compares it with the locked pilot20 ensemble on the same fold.
+
+- `leakfree.py` holds every path and the per-fold environment
+  (`python leakfree.py shell-env L2R`); `run_leakfree_panel.sh [leakfree|control]`
+  launches the members, `evaluate_leakfree.py --fold F [--arm control]`
+  evaluates one fold, and `analyze_panel_selection.py leakfree` writes the summary.
+- Two opt-in config switches serve only this path; unset, config.py is unchanged.
+  `PANEL_FILE` (one gene per line) replaces the gene list and needs a custom
+  `PANEL` label (not pilot20/full500) plus explicit `TARGET_STORE` and `RUNS_DIR`.
+  `TRAIN_FOLDS=L2R` (or `R2L`) trains one fold and is refused unless `PANEL_FILE`
+  is set, so a locked member directory can never be half-overwritten. Such
+  members record `panel_file` and `trained_folds` in metadata.json.
+- The runner refuses `BATCH`, `EPOCHS` or `PATIENCE` in the environment. The
+  evaluator refuses a member unless its metadata shows the arm's panel label,
+  gene order, seed, a single fold, the current target store, and the same recipe
+  (view/context/depth, model except output channels, optimization, augmentation,
+  split) and MRI inputs as the pilot20 member of the same seed.
+
+Random state: train.py seeds once per member, and a locked two-fold member
+trains L2R first, so its R2L model continues the random stream left by L2R,
+whereas a single-fold member starts from the seed. On the locked panel a
+single-fold L2R member therefore reproduces the pilot20 L2R predictions bit for
+bit on the same GPU type; an R2L member does not. The optional control arm
+measures this:
+
+    make leakfree-control-train PYTHON=/path/to/python GPU_LIST="..."
+
+It trains the locked panel and store through the same single-fold path.
+Control minus locked is the training-path and random-state effect (expected
+zero on L2R; the summary checks the bitwise match per member), and leakage-free
+minus control is matched on both folds. The summary also reports per-gene
+paired differences on the genes a fold panel shares with the locked panel,
+separately from the swapped genes.
+
+Outputs:
+
+    data/artifacts/model_runs/leakfree/{L2R,R2L}/          members, ensemble_per_gene.csv, ensemble_summary.json
+    data/artifacts/model_runs/leakfree_control/{L2R,R2L}/  optional control arm
+    data/artifacts/panel_selection/leakfree_summary.{json,csv}, leakfree_per_gene.csv
+
+The summary marks folds whose ensembles are not evaluated yet as pending.
+
+### Random 20-gene subsets
+
+`make panel-vs-random` (after `evaluate500`) places the locked panel and both
+fold panels in the distribution of mean r and R² over 10,000 random 20-gene
+subsets of the 500-gene ensemble (seed 0; percentile and one-sided empirical p)
+and writes `data/artifacts/panel_selection/random_subset_summary.{json,csv}`. It
+exits 2 and writes nothing while `full500/ensemble_per_gene.csv` is missing.
+
+`make source-data` copies these tables to
+`04_figures/source_data/panel_selection_*.csv` only once complete. They are not
+in the frozen result manifests.
+
 ## Receptive-field ablation
 
 > **Pending rerun** on the CCFv3 grid; no results are tracked.

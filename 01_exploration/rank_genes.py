@@ -25,7 +25,16 @@ Writes, under config.PANEL_DIR:
   mri_voxel_correlation_ranking.csv  rank, gene, max_abs_r, contrast, signed_r   (500 rows)
   ranking_meta.json                  grid tag, voxel/cell counts, inputs
 
+Fold-internal (leakage-free) variant, opt-in: --hemisphere {left,right} keeps only voxels in
+that hemisphere's TRAINING region exactly as the 03_models hemisphere-transfer split defines it
+(modeling.shared.hemisphere.build_hemisphere_region_masks on the annotation>0 brain mask, same
+midline and HEMISPHERE_BUFFER_VOXELS buffer; left = L2R training side, right = R2L). Steps 2-4 are
+unchanged. Outputs go to config.PANEL_DIR/hemi_<side>/ (the same three files, ranking_meta.json
+also recording hemisphere/midline/buffer) plus hemi_<side>/panel20.txt (top 20, rank order).
+Without the flag the behaviour and outputs are unchanged.
+
     python rank_genes.py --n-workers 32
+    python rank_genes.py --n-workers 32 --hemisphere left
 """
 from __future__ import annotations
 
@@ -146,6 +155,32 @@ def rank_from_volumes(h5ad_path, row_flat, mri, n_workers=1, chunk_rows=C.CHUNK_
     return corr, ranking, stats
 
 
+# --------------------------------------------------------------------------- hemisphere restriction
+HEMISPHERE_FOLD = {"left": "L2R", "right": "R2L"}      # training side -> fold id (03_models)
+
+
+def hemisphere_training_region(brain_lr_dv_ap, side, buffer_voxels):
+    """(LR, DV, AP) bool training region of `side` and the midline, via the same function the
+    03_models fold split uses (it works on (AP, LR, DV) coronal slices)."""
+    from modeling.shared.hemisphere import build_hemisphere_region_masks
+    if side not in HEMISPHERE_FOLD:
+        raise ValueError(f"hemisphere must be 'left' or 'right', got {side!r}")
+    left, right, mid = build_hemisphere_region_masks(np.moveaxis(np.asarray(brain_lr_dv_ap, bool),
+                                                                 2, 0), buffer_voxels)
+    region = left if side == "left" else right
+    return np.ascontiguousarray(np.moveaxis(region, 0, 2)), mid
+
+
+def restrict_row_flat(row_flat, region_lr_dv_ap):
+    """Drop (-1) rows whose voxel is outside region; row_flat indexes the flattened (LR,DV,AP)
+    grid. Per-voxel sums/normalization are per voxel, so this equals filtering the voxels."""
+    region_flat = np.asarray(region_lr_dv_ap, bool).reshape(-1)
+    out = np.array(row_flat, dtype=np.int64, copy=True)
+    mapped = out >= 0
+    out[mapped & ~region_flat[np.where(mapped, out, 0)]] = -1
+    return out
+
+
 # --------------------------------------------------------------------------- CLI
 def main():
     from modeling.shared.data_io import (build_bin_assignments, load_all_mri,
@@ -154,6 +189,10 @@ def main():
 
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--n-workers", type=int, default=min(32, os.cpu_count() or 1))
+    ap.add_argument("--hemisphere", choices=sorted(HEMISPHERE_FOLD), default=None,
+                    help="opt-in fold-internal ranking: only voxels in this hemisphere's training "
+                         "region of the hemisphere-transfer split (left=L2R, right=R2L); outputs "
+                         "go to PANEL_DIR/hemi_<side>/")
     args = ap.parse_args()
 
     mri = load_all_mri()                                              # fail early if unregistered
@@ -161,6 +200,8 @@ def main():
     coords = load_ccf_coordinates()
     flat, ijk, in_brain = build_bin_assignments(coords, annotation)
     row_flat, _ = build_h5ad_row_to_voxel_map(C.H5AD, coords, flat, in_brain, ijk)
+    if args.hemisphere is not None:
+        return _main_hemisphere(args, row_flat, mri)
     corr, ranking, stats = rank_from_volumes(C.H5AD, row_flat, mri, n_workers=args.n_workers)
 
     C.PANEL_DIR.mkdir(parents=True, exist_ok=True)
@@ -179,6 +220,47 @@ def main():
     print(json.dumps(meta, indent=2))
     print(ranking.head(C.PANEL_SIZE + 5).to_string(index=False))
     print(f"wrote {C.CORRELATIONS_CSV}\nwrote {C.RANKING_CSV}")
+
+
+
+def _main_hemisphere(args, row_flat, mri):
+    """--hemisphere: rank on that side's training region only; write PANEL_DIR/hemi_<side>/."""
+    from modeling.shared.config import HEMISPHERE_BUFFER_VOXELS
+    from modeling.shared.data_io import load_brain_mask_50um
+
+    side = args.hemisphere
+    region, mid = hemisphere_training_region(load_brain_mask_50um(), side, HEMISPHERE_BUFFER_VOXELS)
+    row_flat = restrict_row_flat(row_flat, region)
+    corr, ranking, stats = rank_from_volumes(C.H5AD, row_flat, mri, n_workers=args.n_workers)
+
+    out = C.PANEL_DIR / f"hemi_{side}"
+    out.mkdir(parents=True, exist_ok=True)
+    corr.to_csv(out / C.CORRELATIONS_CSV.name, index=False)
+    ranking.to_csv(out / C.RANKING_CSV.name, index=False)
+    panel = list(ranking.loc[ranking["rank"] <= C.PANEL_SIZE, "gene"])
+    (out / "panel20.txt").write_text("\n".join(panel) + "\n")
+    meta = {
+        "grid": C.GRID_TAG,
+        **stats,
+        "hemisphere": side,
+        "fold": HEMISPHERE_FOLD[side],
+        "region": "training region of the 03_models hemisphere-transfer split "
+                  "(modeling.shared.hemisphere.build_hemisphere_region_masks)",
+        "midline_lr_index": int(mid),
+        "buffer_voxels": int(HEMISPHERE_BUFFER_VOXELS),
+        "region_voxels": int(region.sum()),
+        "contrasts": list(C.MRI_CONTRASTS),
+        "expr_mode": "raw_bin_log1p (per-voxel raw sum, non-Blank genes -> normalize_total 1e4 -> log1p)",
+        "min_cells_per_voxel": C.MIN_CELLS_PER_VOXEL,
+        "corr_method": "pearson",
+        "panel_size": C.PANEL_SIZE,
+        "panel": panel,
+        "h5ad": str(C.H5AD),
+    }
+    (out / C.RANKING_META.name).write_text(json.dumps(meta, indent=2) + "\n")
+    print(json.dumps(meta, indent=2))
+    print(ranking.head(C.PANEL_SIZE + 5).to_string(index=False))
+    print(f"wrote {out}/{{{C.CORRELATIONS_CSV.name},{C.RANKING_CSV.name},{C.RANKING_META.name},panel20.txt}}")
 
 
 if __name__ == "__main__":

@@ -58,6 +58,21 @@ def parse_args() -> argparse.Namespace:
              "Defaults to the 20-gene panel (01_exploration/panel20.txt) if neither flag is set.",
     )
     parser.add_argument(
+        "--genes-file",
+        type=Path,
+        default=None,
+        help="Opt-in: file with one gene symbol per line (order kept; blank lines ignored), e.g. "
+             "a fold-internal panel data/derived/panel/hemi_<side>/panel20.txt. Mutually "
+             "exclusive with --genes and --all-genes.",
+    )
+    parser.add_argument(
+        "--qc-dir",
+        type=Path,
+        default=QC_DIR,
+        help=f"Directory for QC plots and the milestone report (default {QC_DIR}). Use a "
+             "separate directory for extra stores so the default QC files are not overwritten.",
+    )
+    parser.add_argument(
         "--all-genes",
         action="store_true",
         help="Build targets for all non-blank genes in the h5ad (500 genes for this dataset, "
@@ -97,6 +112,12 @@ def parse_args() -> argparse.Namespace:
 
     if args.genes is not None and args.all_genes:
         parser.error("--genes and --all-genes are mutually exclusive.")
+    if args.genes_file is not None:
+        if args.genes is not None or args.all_genes:
+            parser.error("--genes-file is mutually exclusive with --genes and --all-genes.")
+        args.genes = [g.strip() for g in args.genes_file.read_text().splitlines() if g.strip()]
+        if not args.genes or len(set(args.genes)) != len(args.genes):
+            parser.error(f"--genes-file {args.genes_file}: empty or duplicated gene symbols.")
 
     if args.all_genes:
         args.genes = _resolve_all_non_blank_genes(H5AD)
@@ -245,9 +266,9 @@ def main() -> None:
     # --all-genes) or when --save-targets dropped the linear pseudobulk.
     if not args.skip_per_gene_qc and "pseudo_bulk_linear" in targets_all:
         from modeling.phase1.qc_plots import plot_raw_vs_smoothed
-        QC_DIR.mkdir(parents=True, exist_ok=True)
+        args.qc_dir.mkdir(parents=True, exist_ok=True)
         for g, gene in enumerate(found_genes):
-            plot_raw_vs_smoothed(stats_all, targets_all, g, gene, annotation, QC_DIR)
+            plot_raw_vs_smoothed(stats_all, targets_all, g, gene, annotation, args.qc_dir)
     else:
         print(f"  Skipping per-gene raw-vs-smoothed plots "
               f"(skip_per_gene_qc={args.skip_per_gene_qc}, "
@@ -276,12 +297,12 @@ def main() -> None:
     # ------------------------------------------------------------------
     print("\n" + "=" * 60)
     print("Generating QC plots ...")
-    QC_DIR.mkdir(parents=True, exist_ok=True)
+    args.qc_dir.mkdir(parents=True, exist_ok=True)
 
     from modeling.phase1.qc_plots import plot_support_coverage, plot_fold_boundaries
 
-    plot_support_coverage(targets_all["valid_masks"], found_genes, brain_mask, QC_DIR)
-    plot_fold_boundaries(folds, n_total_keep, annotation, QC_DIR)
+    plot_support_coverage(targets_all["valid_masks"], found_genes, brain_mask, args.qc_dir)
+    plot_fold_boundaries(folds, n_total_keep, annotation, args.qc_dir)
 
     # ------------------------------------------------------------------
     # Milestone report
@@ -350,7 +371,7 @@ def main() -> None:
     report_lines.extend(["", f"Total time: {elapsed:.1f}s"])
 
     report_text = "\n".join(report_lines)
-    report_path = QC_DIR / f"milestone_report_{args.output.stem}.txt"
+    report_path = args.qc_dir / f"milestone_report_{args.output.stem}.txt"
     report_path.write_text(report_text)
     print(f"\n{report_text}")
     print(f"\nMilestone report saved: {report_path}")

@@ -4,6 +4,8 @@ NWORKERS ?= 64
 
 .PHONY: help verify verify-offline verify-data verify-data-all verify-results test test-shared smoke \
         verify-lineage fetch-ccfv3 register register-qc grid-assets axis-audit rank-genes select-panel targets20 targets500 cache500 baselines train20 train500 \
+        rank-genes-hemi leakfree-targets leakfree-train leakfree-evaluate leakfree-control-train \
+        leakfree-control-evaluate leakfree-summary panel-vs-random \
         evaluate20 evaluate500 association-preflight association association-archive \
         ablate-receptive-field ablate-single-gene source-data figure1 figure2 figure3 figure4 \
         supplementary-figures figures \
@@ -15,6 +17,9 @@ help:
 	@echo "CPU/data: axis-audit, rank-genes, select-panel, targets20, targets500, cache500, baselines,"
 	@echo "          association-preflight, association, association-archive"
 	@echo "GPU: train20, train500, evaluate20, evaluate500, ablate-receptive-field, ablate-single-gene"
+	@echo "Panel selection: rank-genes-hemi, leakfree-targets, leakfree-train (GPU), leakfree-evaluate,"
+	@echo "          leakfree-control-train (GPU, optional), leakfree-control-evaluate, leakfree-summary,"
+	@echo "          panel-vs-random (after evaluate500)"
 	@echo "Outputs: source-data, figures (figure1..figure4, supplementary-figures), artifact-manifest, result-manifest"
 	@echo "Order: register grid-assets axis-audit rank-genes select-panel targets20 targets500 cache500"
 	@echo "       train20 train500 evaluate20 evaluate500 baselines association ablate-* source-data figures"
@@ -69,6 +74,12 @@ rank-genes:
 select-panel:
 	cd 01_exploration && PYTHONPATH="$(CURDIR)/shared" $(PYTHON) gene_selection.py --write
 
+# Leakage-free (fold-internal) panels: the same ranking restricted to each fold's training
+# hemisphere (left = L2R, right = R2L) -> data/derived/panel/hemi_{left,right}/panel20.txt.
+rank-genes-hemi:
+	cd 01_exploration && PYTHONPATH="$(CURDIR)/shared" $(PYTHON) rank_genes.py --n-workers $(NWORKERS) --hemisphere left
+	cd 01_exploration && PYTHONPATH="$(CURDIR)/shared" $(PYTHON) rank_genes.py --n-workers $(NWORKERS) --hemisphere right
+
 targets20:
 	PYTHONPATH="$(CURDIR)/shared" $(PYTHON) -m modeling.phase1.build_targets \
 		--output "$(CURDIR)/data/derived/targets/target_store.h5"
@@ -80,6 +91,12 @@ targets500:
 
 cache500:
 	cd 03_models && PANEL=full500 $(PYTHON) cache_targets.py
+
+# Leakage-free fold panels: the production target builder on each fold's own panel
+# (rank-genes-hemi). Paths come from 03_models/leakfree.py; QC plots go to qc/leakfree_<fold>/.
+leakfree-targets:
+	cd 03_models && $(PYTHON) leakfree.py build-targets L2R --n-workers $(NWORKERS)
+	cd 03_models && $(PYTHON) leakfree.py build-targets R2L --n-workers $(NWORKERS)
 
 # MRI-only baselines (Table 2). Needs register, grid-assets and targets20. The ensemble
 # reference row is read from data/artifacts/model_runs/pilot20/ensemble_per_gene.csv, so run
@@ -101,6 +118,38 @@ evaluate20:
 evaluate500:
 	cd 03_models && PANEL=full500 $(PYTHON) evaluate.py
 	cd 03_models && PANEL=full500 $(PYTHON) verify.py
+
+# Leakage-free fold panels: 2 folds x 5 seeds, each model trained for its own fold only
+# (L2R panel -> train left/test right; R2L panel -> train right/test left), then evaluated.
+# GPU_LIST="..." pins jobs to devices; BATCH/EPOCHS/PATIENCE must be unset (locked recipe).
+leakfree-train:
+	cd 03_models && NGPU=$(NGPU) PY="$(PYTHON)" bash run_leakfree_panel.sh leakfree
+
+leakfree-evaluate:
+	cd 03_models && $(PYTHON) evaluate_leakfree.py --fold L2R
+	cd 03_models && $(PYTHON) evaluate_leakfree.py --fold R2L
+	cd 03_models && $(PYTHON) analyze_panel_selection.py leakfree
+
+# Optional control: the locked panel and store through the same single-fold path (2 x 5 seeds);
+# separates the single-fold training path / random state from the panel change.
+leakfree-control-train:
+	cd 03_models && NGPU=$(NGPU) PY="$(PYTHON)" bash run_leakfree_panel.sh control
+
+leakfree-control-evaluate:
+	cd 03_models && $(PYTHON) evaluate_leakfree.py --fold L2R --arm control
+	cd 03_models && $(PYTHON) evaluate_leakfree.py --fold R2L --arm control
+	cd 03_models && $(PYTHON) analyze_panel_selection.py leakfree
+
+# Panel overlaps, locked-panel same-fold metrics and whatever leakage-free/control ensembles are
+# evaluated so far (pending ones are marked) -> data/artifacts/panel_selection/leakfree_*.
+leakfree-summary:
+	cd 03_models && $(PYTHON) analyze_panel_selection.py leakfree
+
+# Locked and fold panels vs 10,000 random 20-gene subsets of the 500-gene ensemble (needs
+# evaluate500, else exits 2 writing nothing; fold panels need rank-genes-hemi).
+# -> data/artifacts/panel_selection/random_subset_summary.{json,csv}
+panel-vs-random:
+	cd 03_models && $(PYTHON) analyze_panel_selection.py random
 
 # Dense-tile training/evaluation (..._densecrop_eval), then the center-only re-evaluation of the
 # same checkpoints (..._center_eval/receptive_field_ablation.csv, read by Fig. 4).
