@@ -5,6 +5,8 @@ cd "$(dirname "$0")"
 export PANEL=full500
 export CUBLAS_WORKSPACE_CONFIG=${CUBLAS_WORKSPACE_CONFIG:-:4096:8}
 NGPU=${NGPU:-1}
+# Optional GPU_LIST="4 5 6 7" maps GPU slots to physical devices (default: 0..NGPU-1).
+read -r -a GPUS <<< "${GPU_LIST:-$(seq -s ' ' 0 $((NGPU-1)))}"
 SEEDS=${SEEDS:-"0"}
 OUT_ROOT=${OUT_ROOT:-../data/artifacts/ablations/single_gene_full500}
 NO_SAVE_MODEL=${NO_SAVE_MODEL:-0}
@@ -45,7 +47,7 @@ launch_next() {
   local label="g$(printf '%03d' "$gene")_s${seed}" extra=()
   if [[ "$NO_SAVE_MODEL" == "1" ]]; then extra+=(--no-save-model); fi
   echo "launch ${label} on GPU slot ${gpu}"
-  CUDA_VISIBLE_DEVICES=$gpu "${PY_CMD[@]}" train_single_gene_ablation.py \
+  CUDA_VISIBLE_DEVICES=${GPUS[gpu]} "${PY_CMD[@]}" train_single_gene_ablation.py \
     --gene-index "$gene" --seed "$seed" --out-root "$OUT_ROOT" \
     --progress-position "$gpu" "${extra[@]}" 2>&1 | tee "$OUT_ROOT/logs/${label}.log" &
   local pid=$!; pids+=("$pid"); pid_gpu[$pid]=$gpu; pid_label[$pid]=$label

@@ -5,6 +5,8 @@ cd "$(dirname "$0")"
 
 export CUBLAS_WORKSPACE_CONFIG=${CUBLAS_WORKSPACE_CONFIG:-:4096:8}
 NGPU=${NGPU:-1}
+# Optional GPU_LIST="4 5 6 7" maps GPU slots to physical devices (default: 0..NGPU-1).
+read -r -a GPUS <<< "${GPU_LIST:-$(seq -s ' ' 0 $((NGPU-1)))}"
 if ! [[ "$NGPU" =~ ^[1-9][0-9]*$ ]]; then
   echo "NGPU must be a positive integer" >&2
   exit 2
@@ -37,7 +39,7 @@ for i in "${!seeds[@]}"; do
   s=${seeds[$i]}
   g=$((i % NGPU))
   echo "launch seed ${s} on GPU slot ${g}"
-  CUDA_VISIBLE_DEVICES=$g "${PY_CMD[@]}" train.py --seed "$s" > "logs/s${s}.log" 2>&1 &
+  CUDA_VISIBLE_DEVICES=${GPUS[g]} "${PY_CMD[@]}" train.py --seed "$s" > "logs/s${s}.log" 2>&1 &
   pids+=($!)
   labels+=("$s")
   if (( ${#pids[@]} == NGPU )); then

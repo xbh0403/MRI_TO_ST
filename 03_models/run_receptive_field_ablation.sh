@@ -4,6 +4,8 @@ cd "$(dirname "$0")"
 
 export CUBLAS_WORKSPACE_CONFIG=${CUBLAS_WORKSPACE_CONFIG:-:4096:8}
 NGPU=${NGPU:-1}
+# Optional GPU_LIST="4 5 6 7" maps GPU slots to physical devices (default: 0..NGPU-1).
+read -r -a GPUS <<< "${GPU_LIST:-$(seq -s ' ' 0 $((NGPU-1)))}"
 FIELDS=${FIELDS:-"8 14 24 44 84 124"}
 SEEDS=${SEEDS:-"0 1 2 3 4"}
 OUT_ROOT=${OUT_ROOT:-../data/artifacts/ablations/receptive_field_groupnorm_densecrop_eval}
@@ -41,7 +43,7 @@ launch_next() {
   local gpu=$1 field=${task_fields[$next_task]} seed=${task_seeds[$next_task]}
   local label="rf${field}_s${seed}"
   echo "launch ${label} on GPU slot ${gpu}"
-  CUDA_VISIBLE_DEVICES=$gpu "${PY_CMD[@]}" receptive_field_ablation.py \
+  CUDA_VISIBLE_DEVICES=${GPUS[gpu]} "${PY_CMD[@]}" receptive_field_ablation.py \
     --field "$field" --seed "$seed" --out-root "$OUT_ROOT" \
     --progress-position "$gpu" 2>&1 | tee "$OUT_ROOT/logs/${label}.log" &
   local pid=$!
