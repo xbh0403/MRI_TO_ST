@@ -212,3 +212,36 @@ artifact-manifest:
 
 result-manifest:
 	$(PYTHON) scripts/build_result_manifest.py
+
+# Opt-in AP-block hold-out (SPLIT=apblock): train on the target store's other AP slabs, test on
+# the held-out slab of both hemispheres (5 folds x 5 seeds, one job per GPU slot; GPU_LIST="..."
+# pins slots to devices; SEEDS="0" stages a seed-0 first read; finished jobs are skipped).
+# Comparators run on CPU on the same voxels. Fold-internal panels (leakage-free check):
+# apblock-rank-genes -> apblock-panel-targets (CPU) -> apblock-foldpanel-train (GPU).
+APBLOCK_RUNS ?= $(CURDIR)/data/artifacts/model_runs/apblock/pilot20
+.PHONY: apblock-train apblock-evaluate apblock-baselines apblock-rank-genes apblock-panel-targets \
+        apblock-foldpanel-train apblock-foldpanel-evaluate
+
+apblock-train:
+	cd 03_models && RUNS_DIR="$(APBLOCK_RUNS)" GPU_LIST="$(GPU_LIST)" SEEDS="$(SEEDS)" NGPU=$(NGPU) \
+		PY="$(PYTHON)" bash run_apblock.sh
+
+apblock-evaluate:
+	cd 03_models && SPLIT=apblock RUNS_DIR="$(APBLOCK_RUNS)" $(PYTHON) evaluate_apblock.py
+
+apblock-baselines:
+	cd 02_baselines && $(PYTHON) apblock_baselines.py
+
+apblock-rank-genes:
+	cd 01_exploration && PYTHONPATH="$(CURDIR)/shared" $(PYTHON) rank_genes.py --n-workers $(NWORKERS) --ap-fold all
+	cd 03_models && $(PYTHON) apblock_panels.py overlap
+
+apblock-panel-targets:
+	for i in 0 1 2 3 4; do (cd 03_models && $(PYTHON) apblock_panels.py build-targets $$i --n-workers $(NWORKERS)) || exit 1; done
+
+apblock-foldpanel-train:
+	cd 03_models && ARM=foldpanel GPU_LIST="$(GPU_LIST)" SEEDS="$(SEEDS)" NGPU=$(NGPU) PY="$(PYTHON)" bash run_apblock.sh
+
+apblock-foldpanel-evaluate:
+	for i in 0 1 2 3 4; do (cd 03_models && eval "$$($(PYTHON) apblock_panels.py shell-env $$i)" && $(PYTHON) evaluate_apblock.py) || exit 1; done
+	cd 03_models && $(PYTHON) apblock_panels.py summary

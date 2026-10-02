@@ -4,6 +4,10 @@ U-Net. Saves the model WEIGHTS (best_model_fold{L2R,R2L}.pt) plus held-out predi
 
     python train.py --seed 0
 Repeats for the 5 seeds via run_all.sh. View/context/depth/recipe are fixed in config.py.
+
+Opt-in AP-block hold-out (same recipe, different split; see config.SPLIT):
+    SPLIT=apblock RUNS_DIR=../data/artifacts/model_runs/apblock/pilot20 AP_FOLDS=2 python train.py --seed 0
+trains fold AP2 only (run_apblock.sh spreads the 5 folds x 5 seeds over GPUs).
 """
 import argparse, hashlib, json, math, platform, subprocess, sys
 import numpy as np
@@ -12,7 +16,7 @@ from torch.utils.data import DataLoader
 
 import config as C
 from modeling.shared import config as SC
-from data import prepare_fold
+from data import prepare_fold, prepare_ap_fold
 from model import UNet2D
 from augment import batch_augment, lr_flip_dim, predict_with_lr_flip_tta, SliceDataset
 from evaluate import compute_metrics
@@ -103,8 +107,9 @@ def infer_and_save(model, x, y, mask, slice_k, fold_label, device, out_dir, *, f
     return rows
 
 
-def train_fold(side, device, out_dir):
-    fold = prepare_fold(side, C.VIEW, C.CONTEXT)
+def train_fold(side, device, out_dir, fold=None):
+    if fold is None:                        # default: hemisphere-transfer fold for ``side``
+        fold = prepare_fold(side, C.VIEW, C.CONTEXT)
     flip_dim = lr_flip_dim(C.VIEW)
     wg = per_gene_weights(fold.train_y, fold.train_mask, device)     # per-gene-standardized loss
     model = UNet2D(fold.train_x.shape[1], len(C.GENES),
@@ -161,6 +166,8 @@ def main():
     set_seed(a.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     out_dir = C.RUNS / C.tag(a.seed); out_dir.mkdir(parents=True, exist_ok=True)
+    if C.SPLIT == "apblock":
+        return main_apblock(a.seed, device, out_dir)
     rows, fold_provenance = [], {}
     for fid, side in [(f, s) for f, s in [("L2R", "left"), ("R2L", "right")] if f in C.TRAIN_FOLDS]:
         print(f"[{out_dir.name}] fold {fid} (train {side})", flush=True)
@@ -174,16 +181,27 @@ def main():
     for _, gene, _, r, _ in rows:
         per_gene.setdefault(gene, []).append(r)
     mean_r = float(np.mean([np.mean(v) for v in per_gene.values()]))
+    metadata = _metadata(a.seed, mean_r, fold_provenance, device)
+    if C.PANEL_FILE:                                  # opt-in custom panel (absent by default)
+        from pathlib import Path
+        metadata["panel_file"] = _file_record(Path(C.PANEL_FILE))
+    if C.TRAIN_FOLDS != ["L2R", "R2L"]:               # opt-in single-fold run (absent by default)
+        metadata["trained_folds"] = list(C.TRAIN_FOLDS)
+    (out_dir / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
+    print(f"[{out_dir.name}] mean test r = {mean_r:.4f}", flush=True)
+
+
+def _metadata(seed, mean_r, fold_provenance, device):
     genes_hash = hashlib.sha256(
         json.dumps(list(C.GENES), separators=(",", ":")).encode()
     ).hexdigest()
-    metadata = {
+    return {
         "schema_version": 3,
         "panel": C.PANEL,
         "genes": list(C.GENES),
         "gene_order_sha256": genes_hash,
         "view": C.VIEW, "context": C.CONTEXT, "depth": C.DEPTH,
-        "seed": a.seed, "mean_test_r": mean_r,
+        "seed": seed, "mean_test_r": mean_r,
         "grid": C.GRID_TAG,
         "inputs": {
             "target_store": _file_record(C.TARGET_STORE),
@@ -211,13 +229,43 @@ def main():
             "platform": platform.platform(), "git_commit": _git_commit(),
         },
     }
-    if C.PANEL_FILE:                                  # opt-in custom panel (absent by default)
-        from pathlib import Path
-        metadata["panel_file"] = _file_record(Path(C.PANEL_FILE))
-    if C.TRAIN_FOLDS != ["L2R", "R2L"]:               # opt-in single-fold run (absent by default)
-        metadata["trained_folds"] = list(C.TRAIN_FOLDS)
-    (out_dir / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
-    print(f"[{out_dir.name}] mean test r = {mean_r:.4f}", flush=True)
+
+
+def main_apblock(seed, device, out_dir):
+    """Opt-in SPLIT=apblock: train the selected AP-block folds (AP_FOLDS) for one seed. Each fold
+    is reseeded with ``seed`` before it is built, so a fold's member does not depend on which
+    other folds share the process (run_apblock.sh trains one (fold, seed) per process). Writes
+    per-fold results_fold{fid}.csv / metadata_fold{fid}.json next to the usual
+    best_model_fold{fid}.pt and preds_fold{fid}{,_train}.npz."""
+    import csv
+    from data import ap_fold_definitions
+    defs = {f.fold_id: f for f in ap_fold_definitions()}
+    for i in C.AP_FOLDS:
+        fid = C.ap_fold_id(i)
+        set_seed(seed)
+        print(f"[{out_dir.name}] fold {fid} (AP block: test slices "
+              f"{min(defs[i].test_k_set)}..{max(defs[i].test_k_set)})", flush=True)
+        fold = prepare_ap_fold(i, C.VIEW, C.CONTEXT)
+        fold_rows, fold_info = train_fold(None, device, out_dir, fold)
+        del fold
+        rows = [(fid, *r) for r in fold_rows]
+        with open(out_dir / f"results_fold{fid}.csv", "w", newline="") as fh:
+            w = csv.writer(fh); w.writerow(["fold", "gene", "n_test", "r", "R2"]); w.writerows(rows)
+        mean_r = float(np.mean([r[3] for r in rows]))
+        metadata = _metadata(seed, mean_r, {fid: fold_info}, device)
+        metadata["split"] = {
+            "scheme": "apblock", "fold_id": fid, "fold_index": int(i),
+            "train_k": sorted(defs[i].train_k_set), "test_k": sorted(defs[i].test_k_set),
+            "buffer_k": sorted(defs[i].buffer_k_set),
+            "input_region": "brain mask (annotation > 0) on the fold's slices",
+            "validation_fraction": C.VAL_FRACTION,
+            "validation_buffer_slices": C.VAL_BUFFER_SLICES,
+        }
+        if C.PANEL_FILE:                              # fold-internal AP-block panel
+            from pathlib import Path
+            metadata["panel_file"] = _file_record(Path(C.PANEL_FILE))
+        (out_dir / f"metadata_fold{fid}.json").write_text(json.dumps(metadata, indent=2) + "\n")
+        print(f"[{out_dir.name}] {fid} mean test r = {mean_r:.4f}", flush=True)
 
 
 if __name__ == "__main__":

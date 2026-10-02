@@ -352,3 +352,50 @@ joint models, not with the five-seed ensembles):
 
 Single-gene models beat the 500-gene seed-0 model on 446/500 genes; on the panel
 genes the 20-output joint model is best.
+
+## AP-block hold-out (opt-in)
+
+Hemisphere transfer leaves a bilateral-mirror shortcut (the held-out hemisphere's mirror image
+is in training). The AP-block hold-out removes it: the locked recipe is trained on the target
+store's other AP slabs (`folds/fold{i}/train_k`, both hemispheres) and scored on the held-out
+slab (`test_k`, both hemispheres); the 5-slice `buffer_k` on each side of the slab is in
+neither set. Fold ids `AP0`..`AP4` (anterior to posterior); the folds are read from the store (written by
+`splits.build_blocked_folds`), never recomputed.
+
+Input masking, the one difference in what the network sees: hemisphere transfer zeroes
+training-slice inputs outside the training hemisphere (`in_mask = tr`) and test-slice inputs
+outside the test hemisphere (`in_mask = te`); AP-block zeroes both only outside the brain mask
+(whole-brain MRI, both hemispheres). Channel statistics and the inner validation block
+(`_val_block`) come from the training slices only. Each fold is reseeded, so a member does not
+depend on which folds share a process.
+
+Leakage guards: the 5-slice buffer puts every training slice >= 6 slices from its test slab, so
+(i) the +-4-slice 2.5D context of a training/validation slice never contains a test-slab slice
+(`_apblock` refuses otherwise), and (ii) the target smoothing (AP sigma 0.5 voxel, truncated at
+4 sigma = 2 slices) never mixes test-slab cells into a training target (`prepare_ap_fold`
+refuses otherwise). Rebuilding the targets with every test-slab cell removed reproduces the
+store's training targets and valid mask bit for bit on all five folds.
+
+Diagnostics (U-Net and comparators alike, `modeling.shared.apblock_report`): metrics by AP
+distance to the nearest training slice (6-10, 11-15, 16-20, 21-25, >25 slices, pooled over
+folds) and per hemisphere (the hemisphere-transfer left/right regions).
+
+Fold-internal panels (`apblock_panels.py`, as `leakfree.py` for hemisphere transfer):
+`make apblock-rank-genes` ranks on each fold's train_k slices only, `make apblock-panel-targets`
+builds a store per fold panel, `make apblock-foldpanel-train GPU_LIST=...` trains each fold on
+its own panel (`ARM=foldpanel` in `run_apblock.sh`), `make apblock-foldpanel-evaluate` compares
+with the locked-panel AP-block ensemble on the same fold.
+
+`SEEDS="0"` (make variable or env for `run_apblock.sh`) stages a seed-0 first read (5 jobs,
+evaluated as a 1-member ensemble with `evaluate_apblock.py --seeds 0`); re-running without it
+adds the remaining 20 jobs.
+
+    make apblock-baselines                       # CPU comparators -> data/artifacts/baselines/apblock/
+    make apblock-train GPU_LIST="4 5 6 7"        # 25 jobs = 5 folds x 5 seeds, one per GPU slot
+    make apblock-evaluate                        # -> data/artifacts/model_runs/apblock/pilot20/
+
+or by hand: `SPLIT=apblock RUNS_DIR=<dir> AP_FOLDS=2 python train.py --seed 0`. `SPLIT=apblock`
+refuses the locked run directories and `TRAIN_FOLDS` (`PANEL_FILE` only with one `AP_FOLDS`); the default
+(`SPLIT=hemisphere`) is unchanged. `evaluate_apblock.py` reports per-fold, fold-averaged and
+pooled (all held-out voxels, each tested once) per-gene r/R², and checks that the ensemble and
+the baselines were scored on the same voxels.

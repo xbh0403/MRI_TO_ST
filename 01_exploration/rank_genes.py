@@ -33,8 +33,16 @@ unchanged. Outputs go to config.PANEL_DIR/hemi_<side>/ (the same three files, ra
 also recording hemisphere/midline/buffer) plus hemi_<side>/panel20.txt (top 20, rank order).
 Without the flag the behaviour and outputs are unchanged.
 
+AP-block variant, opt-in: --ap-fold I [I ...] (or 'all') keeps only voxels inside the brain mask on
+AP-block fold I's TRAINING slices (folds/foldI/train_k of the locked target store, i.e. after the
+test slab and its buffer are excluded; both hemispheres), exactly the training region of the
+03_models SPLIT=apblock fold API. Steps 2-4 are unchanged; the per-voxel sums are computed once and
+subset per fold (per-voxel normalization makes this identical to filtering the cells). Outputs go to
+config.PANEL_DIR/apfold_<I>/ (same three files + panel20.txt).
+
     python rank_genes.py --n-workers 32
     python rank_genes.py --n-workers 32 --hemisphere left
+    python rank_genes.py --n-workers 32 --ap-fold all
 """
 from __future__ import annotations
 
@@ -144,6 +152,11 @@ def non_blank_columns(h5ad_path):
 def rank_from_volumes(h5ad_path, row_flat, mri, n_workers=1, chunk_rows=C.CHUNK_ROWS):
     """Grid-agnostic core: row_flat indexes the flattened MRI volumes."""
     bins, n_cells, sums = voxel_raw_sums(h5ad_path, row_flat, chunk_rows, n_workers)
+    return rank_from_sums(h5ad_path, bins, n_cells, sums, mri)
+
+
+def rank_from_sums(h5ad_path, bins, n_cells, sums, mri):
+    """Steps 2-4 on per-voxel raw sums (bins = flat voxel indices)."""
     keep = n_cells >= C.MIN_CELLS_PER_VOXEL
     bins, n_cells, sums = bins[keep], n_cells[keep], sums[keep]
     cols, genes = non_blank_columns(h5ad_path)
@@ -189,6 +202,10 @@ def main():
 
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--n-workers", type=int, default=min(32, os.cpu_count() or 1))
+    ap.add_argument("--ap-fold", nargs="+", default=None,
+                    help="opt-in AP-block fold-internal ranking: fold indices (or 'all'); only "
+                         "brain voxels on that fold's train_k slices; outputs go to "
+                         "PANEL_DIR/apfold_<i>/")
     ap.add_argument("--hemisphere", choices=sorted(HEMISPHERE_FOLD), default=None,
                     help="opt-in fold-internal ranking: only voxels in this hemisphere's training "
                          "region of the hemisphere-transfer split (left=L2R, right=R2L); outputs "
@@ -200,8 +217,12 @@ def main():
     coords = load_ccf_coordinates()
     flat, ijk, in_brain = build_bin_assignments(coords, annotation)
     row_flat, _ = build_h5ad_row_to_voxel_map(C.H5AD, coords, flat, in_brain, ijk)
+    if args.hemisphere is not None and args.ap_fold is not None:
+        raise SystemExit("--hemisphere and --ap-fold are exclusive")
     if args.hemisphere is not None:
         return _main_hemisphere(args, row_flat, mri)
+    if args.ap_fold is not None:
+        return _main_ap_folds(args, row_flat, mri)
     corr, ranking, stats = rank_from_volumes(C.H5AD, row_flat, mri, n_workers=args.n_workers)
 
     C.PANEL_DIR.mkdir(parents=True, exist_ok=True)
@@ -261,6 +282,63 @@ def _main_hemisphere(args, row_flat, mri):
     print(json.dumps(meta, indent=2))
     print(ranking.head(C.PANEL_SIZE + 5).to_string(index=False))
     print(f"wrote {out}/{{{C.CORRELATIONS_CSV.name},{C.RANKING_CSV.name},{C.RANKING_META.name},panel20.txt}}")
+
+
+# --------------------------------------------------------------------------- AP-block restriction
+def ap_fold_training_region(brain_lr_dv_ap, train_k):
+    """(LR, DV, AP) bool: brain voxels on the given AP slices (an AP-block fold's train_k)."""
+    brain = np.asarray(brain_lr_dv_ap, bool)
+    on = np.zeros(brain.shape[2], bool)
+    on[np.asarray(sorted(int(k) for k in train_k), dtype=np.int64)] = True
+    return brain & on[None, None, :]
+
+
+def _main_ap_folds(args, row_flat, mri):
+    """--ap-fold: rank on each fold's training slices only; write PANEL_DIR/apfold_<i>/."""
+    from modeling.phase1.splits import read_ap_block_folds
+    from modeling.shared.config import TARGET_STORE_H5
+    from modeling.shared.data_io import load_brain_mask_50um
+
+    folds = {f.fold_id: f for f in read_ap_block_folds(TARGET_STORE_H5)}
+    wanted = sorted(folds) if args.ap_fold == ["all"] else sorted({int(i) for i in args.ap_fold})
+    if any(i not in folds for i in wanted):
+        raise SystemExit(f"--ap-fold must be in {sorted(folds)} or 'all', got {args.ap_fold}")
+    brain = load_brain_mask_50um()
+    bins, n_cells, sums = voxel_raw_sums(C.H5AD, row_flat, C.CHUNK_ROWS, args.n_workers)
+    for i in wanted:
+        fd = folds[i]
+        region = ap_fold_training_region(brain, fd.train_k_set)
+        sel = region.reshape(-1)[bins]
+        corr, ranking, stats = rank_from_sums(C.H5AD, bins[sel], n_cells[sel], sums[sel], mri)
+        out = C.PANEL_DIR / f"apfold_{i}"
+        out.mkdir(parents=True, exist_ok=True)
+        corr.to_csv(out / C.CORRELATIONS_CSV.name, index=False)
+        ranking.to_csv(out / C.RANKING_CSV.name, index=False)
+        panel = list(ranking.loc[ranking["rank"] <= C.PANEL_SIZE, "gene"])
+        (out / "panel20.txt").write_text("\n".join(panel) + "\n")
+        meta = {
+            "grid": C.GRID_TAG,
+            **stats,
+            "ap_fold": int(i),
+            "fold": f"AP{i}",
+            "region": "brain mask on the AP-block fold's train_k slices (folds/fold<i>/train_k of "
+                      "the locked target store; test slab and buffer excluded; both hemispheres)",
+            "target_store_folds": str(TARGET_STORE_H5),
+            "train_k": sorted(int(k) for k in fd.train_k_set),
+            "test_k": sorted(int(k) for k in fd.test_k_set),
+            "buffer_k": sorted(int(k) for k in fd.buffer_k_set),
+            "region_voxels": int(region.sum()),
+            "contrasts": list(C.MRI_CONTRASTS),
+            "expr_mode": "raw_bin_log1p (per-voxel raw sum, non-Blank genes -> normalize_total 1e4 -> log1p)",
+            "min_cells_per_voxel": C.MIN_CELLS_PER_VOXEL,
+            "corr_method": "pearson",
+            "panel_size": C.PANEL_SIZE,
+            "panel": panel,
+            "h5ad": str(C.H5AD),
+        }
+        (out / C.RANKING_META.name).write_text(json.dumps(meta, indent=2) + "\n")
+        print(f"AP{i}: {stats['n_voxels']:,} voxels, panel {panel}", flush=True)
+        print(f"wrote {out}/{{{C.CORRELATIONS_CSV.name},{C.RANKING_CSV.name},{C.RANKING_META.name},panel20.txt}}")
 
 
 if __name__ == "__main__":

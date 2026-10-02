@@ -159,6 +159,22 @@ class HemisphereRestrictionTest(unittest.TestCase):
                     got = corr.loc[(corr.gene == g) & (corr.contrast == c), "r"].item()
                     self.assertAlmostEqual(got, ref, places=12)
 
+    def test_ap_fold_subset_of_sums_equals_restricted_cells(self):
+        """--ap-fold subsets the all-voxel sums per fold; identical to filtering the cells."""
+        import pandas as pd
+        region = R.ap_fold_training_region(self.brain, {0, 2})
+        lr_dv_ap = np.zeros(self.SHAPE, bool); lr_dv_ap[:, :, [0, 2]] = True
+        np.testing.assert_array_equal(region, lr_dv_ap & self.brain)
+        bins, n_cells, sums = R.voxel_raw_sums(self.h5ad, self.row_flat, chunk_rows=50)
+        sel = region.reshape(-1)[bins]
+        corr_a, rank_a, stats_a = R.rank_from_sums(self.h5ad, bins[sel], n_cells[sel], sums[sel],
+                                                   self.mri)
+        corr_b, rank_b, stats_b = R.rank_from_volumes(
+            self.h5ad, R.restrict_row_flat(self.row_flat, region), self.mri, chunk_rows=50)
+        self.assertEqual(stats_a, stats_b)
+        pd.testing.assert_frame_equal(corr_a, corr_b)
+        pd.testing.assert_frame_equal(rank_a, rank_b)
+
     def _run_main(self, panel_dir, *flags):
         """rank_genes.main() end to end on the tiny inputs (loaders patched, outputs in panel_dir)."""
         import unittest.mock as m

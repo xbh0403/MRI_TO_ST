@@ -72,6 +72,48 @@ if _TRAIN_FOLDS_ENV:
         raise ValueError("TRAIN_FOLDS restriction requires PANEL_FILE (custom PANEL, TARGET_STORE "
                          "and RUNS_DIR); the locked pilot20/full500 members always train both folds")
 
+# ---- Opt-in split: SPLIT=hemisphere (default, the locked L2R/R2L transfer above) or
+# SPLIT=apblock -> the target store's 5 contiguous AP-block folds (fold ids AP0..AP4; train on
+# the store's train_k slices of both hemispheres, test on its test_k slab, buffer_k excluded).
+# AP_FOLDS=0,2 restricts which AP folds this process trains (default all). apblock needs an
+# explicit RUNS_DIR distinct from the locked run directories (e.g.
+# data/artifacts/model_runs/apblock/pilot20) and cannot be combined with TRAIN_FOLDS. With
+# PANEL_FILE (fold-internal AP-block panels, see apblock_panels.py) exactly one AP fold is allowed,
+# and its TARGET_STORE must carry the same fold definitions as the locked store (data.py checks).
+SPLIT = os.environ.get("SPLIT", "hemisphere").strip() or "hemisphere"
+if SPLIT not in ("hemisphere", "apblock"):
+    raise ValueError(f"unknown SPLIT {SPLIT!r} (use hemisphere or apblock)")
+N_AP_FOLDS = SC.N_FOLDS
+AP_FOLDS = list(range(N_AP_FOLDS))
+if SPLIT == "apblock":
+    if not os.environ.get("RUNS_DIR"):
+        raise ValueError("SPLIT=apblock needs an explicit RUNS_DIR "
+                         "(e.g. data/artifacts/model_runs/apblock/pilot20)")
+    _locked_dirs = {(_RUNS_ROOT / d).resolve() for d in
+                    ("pilot20", "full500", "leakfree", "leakfree_control")}
+    if RUNS.resolve() in _locked_dirs or any(p in _locked_dirs for p in RUNS.resolve().parents):
+        raise ValueError(f"SPLIT=apblock refuses the locked run directory {RUNS}")
+    if _TRAIN_FOLDS_ENV:
+        raise ValueError("SPLIT=apblock cannot be combined with TRAIN_FOLDS (use AP_FOLDS)")
+    _ap_env = os.environ.get("AP_FOLDS", "").strip()
+    if _ap_env:
+        try:
+            _req = [int(f) for f in _ap_env.split(",") if f.strip()]
+        except ValueError:
+            raise ValueError(f"AP_FOLDS must be comma-separated integers, got {_ap_env!r}") from None
+        if not _req or any(f not in AP_FOLDS for f in _req) or len(set(_req)) != len(_req):
+            raise ValueError(f"AP_FOLDS must be a subset of 0..{N_AP_FOLDS - 1}, got {_ap_env!r}")
+        AP_FOLDS = sorted(_req)
+    if PANEL_FILE and len(AP_FOLDS) != 1:
+        raise ValueError("SPLIT=apblock with PANEL_FILE (a fold panel) needs exactly one AP_FOLDS")
+elif os.environ.get("AP_FOLDS", "").strip():
+    raise ValueError("AP_FOLDS is only meaningful with SPLIT=apblock")
+
+
+def ap_fold_id(i):
+    return f"AP{int(i)}"
+
+
 # Leakage-free hemisphere-transfer split + inner validation block.
 HEMI_BUFFER = SC.HEMISPHERE_BUFFER_VOXELS   # 5 voxels excluded on each side of the midline
 VAL_FRACTION = 0.10        # inner validation fraction (of train slices)

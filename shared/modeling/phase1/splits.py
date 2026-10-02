@@ -91,3 +91,54 @@ def build_blocked_folds(
         ))
 
     return folds
+
+
+# ---------------------------------------------------------------------------
+# Stored folds as an AP-block hold-out split (opt-in SPLIT=apblock evaluation)
+# ---------------------------------------------------------------------------
+
+def check_ap_block_folds(folds: list[FoldDefinition]) -> None:
+    """Raise unless ``folds`` form a valid AP-block hold-out split.
+
+    Within each fold train/test/buffer are pairwise disjoint and non-empty (train, test);
+    across folds the test slabs are pairwise disjoint and every fold's train set excludes
+    its own test slab and buffer (so each held-out slice is tested exactly once).
+    """
+    if not folds:
+        raise ValueError("no AP-block folds")
+    seen_test: set[int] = set()
+    for f in folds:
+        tr, te, bu = set(f.train_k_set), set(f.test_k_set), set(f.buffer_k_set)
+        if not tr or not te:
+            raise ValueError(f"fold {f.fold_id}: empty train or test slab")
+        if tr & te or tr & bu or te & bu:
+            raise ValueError(f"fold {f.fold_id}: train/test/buffer slices overlap")
+        if seen_test & te:
+            raise ValueError(f"fold {f.fold_id}: test slab overlaps another fold's test slab")
+        seen_test |= te
+        if sorted(te) != list(range(min(te), max(te) + 1)):
+            raise ValueError(f"fold {f.fold_id}: test slab is not contiguous")
+
+
+def read_ap_block_folds(store_path) -> list[FoldDefinition]:
+    """Read ``folds/fold{i}/{train_k,test_k,buffer_k}`` from a target store, sorted by
+    fold id and validated with :func:`check_ap_block_folds`. One reader for the U-Net
+    fold builder and the AP-block baselines, so both use the same slices."""
+    import h5py
+
+    folds: list[FoldDefinition] = []
+    with h5py.File(store_path, "r") as handle:
+        grp = handle["folds"]
+        for key in grp.keys():
+            fg = grp[key]
+            folds.append(FoldDefinition(
+                fold_id=int(fg.attrs["fold_id"]),
+                train_k_set=set(int(v) for v in fg["train_k"][...]),
+                test_k_set=set(int(v) for v in fg["test_k"][...]),
+                buffer_k_set=set(int(v) for v in fg["buffer_k"][...]),
+            ))
+    folds.sort(key=lambda f: f.fold_id)
+    if [f.fold_id for f in folds] != list(range(len(folds))):
+        raise ValueError(f"{store_path}: fold ids {[f.fold_id for f in folds]} are not 0..n-1")
+    check_ap_block_folds(folds)
+    return folds

@@ -5,6 +5,8 @@ Input  = 6 z-scored registered MRI contrasts as coronal 2D slices, +-N-slice 2.5
 Target = support-aware smoothed `mean_log_expr`, loss/eval masked to valid voxels.
 Split  = train one hemisphere, predict the held-out other (folds L2R + R2L), 5-voxel buffer
          around the brain-mask midline (modeling.shared.hemisphere, shared with the baselines).
+Opt-in (SPLIT=apblock): the target store's contiguous AP-block folds AP0..AP4 instead
+         (prepare_ap_fold; brain mask in place of the hemisphere region).
 """
 import json
 from dataclasses import dataclass
@@ -200,6 +202,14 @@ def _coronal(train_side, x, brain, y, valid, context):
     x = _stack_context(x, context)
     left, right, _ = build_hemisphere_region_masks(brain, C.HEMI_BUFFER)
     tr, te, fid = (left, right, "L2R") if train_side == "left" else (right, left, "R2L")
+    return _fold_from_regions(fid, x, tr, te, y, valid)
+
+
+def _fold_from_regions(fid, x, tr, te, y, valid):
+    """Shared tail of the fold builders. ``x`` is already context-stacked; ``tr``/``te`` are the
+    (AP,LR,DV) training/test input regions: inputs are zeroed outside them, targets are masked to
+    valid voxels inside them, the inner validation block is carved from the training slices and
+    channel statistics come from the remaining training slices only."""
     tr_m, te_m = valid & tr[:, None], valid & te[:, None]
     eff_k, val_k = _val_block(_k_with_valid(tr_m))
     test_k = _k_with_valid(te_m)
@@ -210,3 +220,83 @@ def _coronal(train_side, x, brain, y, valid, context):
                 *(_select(x, y, tr_m, tr, val_k, mean, std)[:3]),
                 *(_select(x, y, te_m, te, test_k, mean, std)[:3]),
                 test_k, eff_k)
+
+
+# --------------------------------------------------------------------------- AP-block folds
+def ap_fold_definitions():
+    """The target store's 5 contiguous AP-block folds (validated), as FoldDefinitions."""
+    from modeling.phase1.splits import read_ap_block_folds
+    _validate_target_store()
+    folds = read_ap_block_folds(C.TARGET_STORE)
+    locked = C.SC.TARGET_STORE_H5
+    if C.TARGET_STORE.resolve() != locked.resolve():          # fold-panel store: same slabs?
+        ref = read_ap_block_folds(locked)
+        if [(f.train_k_set, f.test_k_set, f.buffer_k_set) for f in folds] != \
+                [(f.train_k_set, f.test_k_set, f.buffer_k_set) for f in ref]:
+            raise RuntimeError(f"{C.TARGET_STORE}: AP-block folds differ from {locked}")
+    return folds
+
+
+def prepare_ap_fold(fold_index, view, context, target_indices=None):
+    """Build AP-block fold ``AP{fold_index}`` (opt-in SPLIT=apblock): train on the store's
+    train_k slices (whole brain, both hemispheres), test on its test_k slab; buffer_k slices
+    are in neither. Everything else is the hemisphere-transfer recipe of ``prepare_fold``."""
+    if view != "coronal":
+        raise ValueError(f"only the coronal view is implemented, got {view!r}")
+    fd = next((f for f in ap_fold_definitions() if f.fold_id == int(fold_index)), None)
+    if fd is None:
+        raise ValueError(f"no AP-block fold {fold_index} in {C.TARGET_STORE}")
+    # Target leakage guard: a training target is a Gaussian smooth of cells within
+    # ceil-radius int(4*sigma_AP + 0.5) slices (scipy truncate=4); none may reach the test slab.
+    radius = target_smoothing_ap_radius()
+    if _slice_gap(fd.train_k_set, fd.test_k_set) <= radius:
+        raise ValueError(f"fold {fold_index}: training targets within the AP smoothing radius "
+                         f"({radius}) of the test slab")
+    x, brain, (y, valid) = load_mri(), load_brain_mask(), load_targets()
+    if target_indices is not None:
+        target_indices = np.asarray(target_indices, dtype=np.int64)
+        y, valid = y[:, target_indices], valid[:, target_indices]
+    return _apblock(fd.fold_id, sorted(fd.train_k_set), sorted(fd.test_k_set), x, brain, y, valid,
+                    context)
+
+
+def _apblock(fold_index, train_k, test_k, x, brain, y, valid, context):
+    """AP-block analogue of ``_coronal``. Fold id ``AP{fold_index}``.
+
+    Input masking rule (the one difference in what the network sees):
+      hemisphere transfer: training-slice inputs are zeroed outside the TRAINING hemisphere
+        region (in_mask = tr) and test-slice inputs outside the TEST hemisphere region
+        (in_mask = te); the network never sees the other hemisphere's MRI.
+      AP-block: training- and test-slice inputs are both zeroed outside the brain mask only
+        (in_mask = brain on that slice), i.e. whole-brain MRI, both hemispheres.
+    Targets/loss: valid voxels inside the brain mask of the train_k slices (training) or test_k
+    slab (test). The inner validation block is carved from the train_k slices (``_val_block``);
+    channel statistics come from the remaining training slices only. Slices in neither set
+    (buffer_k, uncovered ends) never contribute targets. Raises if any training slice lies within
+    the +-context 2.5D stack of a test slice (no test-slab MRI in any training input)."""
+    # Input leakage guard: the +-context slices stacked into any training/validation input
+    # never include a test-slab slice (all of train_k, a superset of train+val, is checked).
+    if _slice_gap(train_k, test_k) <= context:
+        raise ValueError(f"training slices within the {context}-slice 2.5D context of the test "
+                         "slab (or overlapping it)")
+    x = _stack_context(x, context)
+    n_ap = brain.shape[0]
+    tr_k, te_k = np.zeros(n_ap, bool), np.zeros(n_ap, bool)
+    tr_k[np.asarray(list(train_k), dtype=np.int64)] = True
+    te_k[np.asarray(list(test_k), dtype=np.int64)] = True
+    tr, te = brain & tr_k[:, None, None], brain & te_k[:, None, None]
+    return _fold_from_regions(f"AP{int(fold_index)}", x, tr, te, y, valid)
+
+
+def _slice_gap(a, b):
+    """Smallest |i - j| between slice sets a and b (0 if they share a slice)."""
+    a, b = np.asarray(sorted(map(int, a))), np.asarray(sorted(map(int, b)))
+    return int(np.abs(a[:, None] - b[None, :]).min())
+
+
+def target_smoothing_ap_radius():
+    """AP reach (slices) of the store's target smoothing: scipy gaussian_filter truncates at
+    4 sigma, radius int(4 * sigma_AP + 0.5); sigma is read from the store's meta (LR, DV, AP)."""
+    with h5py.File(C.TARGET_STORE, "r") as f:
+        sigma = json.loads(_attr_str(f["meta"].attrs["sigma"]))
+    return int(4.0 * float(sigma[2]) + 0.5)
