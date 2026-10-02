@@ -73,10 +73,13 @@ def cached_sampled_class():
             weights, wsum = st["kernels"][k]
             # The state holds a reference to x, so a later map can never reuse its id.
             if st.get("src") is not x:
-                idx = self._index[:, :kmax]
+                if "idx" not in st:  # contiguous intp once: take() would otherwise convert per call
+                    st["idx"] = np.ascontiguousarray(self._index[:, :kmax], dtype=np.intp)
                 if st.get("gather") is None or st["gather"].dtype != x.dtype:
-                    st["gather"] = np.empty(idx.shape, dtype=x.dtype)
-                np.take(x, idx, out=st["gather"])
+                    st["gather"] = np.empty(st["idx"].shape, dtype=x.dtype)
+                # mode="clip" writes straight into out (mode="raise" buffers through a
+                # temporary); all indices are valid neighbour ids, so the values are identical.
+                np.take(x, st["idx"], out=st["gather"], mode="clip")
                 st["src"] = x
             prod = st["prod"][k]
             np.multiply(weights, st["gather"][:, :k], out=prod)
