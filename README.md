@@ -4,206 +4,147 @@ Reproducibility repository for the manuscript “Multiparametric MRI encodes
 spatial information predictive of gene-expression topography in the mouse
 brain.”
 
-The release reconstructs atlas-aligned MERFISH targets, fits input-matched
-MRI-only baselines, trains the locked seed-0--4 coronal 2.5D U-Net for the
-20-gene (voxelwise MRI-correlation) and targeted 500-gene panels, evaluates reciprocal hemisphere
-transfer, reproduces the separate BrainSMASH association screen, and regenerates
-the numerical figure panels.
+The pipeline registers the DevCCF P56 MRI templates into the native Allen CCFv3
+space, builds atlas-aligned MERFISH targets, fits input-matched MRI-only
+baselines, trains the locked seed-0--4 coronal 2.5D U-Net for the 20-gene
+(voxelwise MRI-correlation) and targeted 500-gene panels, evaluates reciprocal
+hemisphere transfer, runs the receptive-field and single-gene ablations and the
+separate BrainSMASH association screen, and regenerates the manuscript figures.
 
 The MRI templates and MERFISH specimen come from different sources. CCFv3
 provides atlas correspondence; this is not same-animal registration or
 independent-animal validation.
 
-## Frozen paper results
+## Why the rebuild
 
-> **Stale — pending rerun.** The 20-gene panel's slot 20 changed from Nfix to
-> Hs3st2 so the panel is exactly the top 20 of the voxelwise MRI-correlation
-> ranking (see 01_exploration/gene_selection.py). Every 20-gene number below
-> was computed with Nfix and must be regenerated (make targets20 → baselines →
-> train20 → evaluate20 → source-data → figures), as must the receptive-field
-> ablation, which uses the 20-gene panel. 500-gene metrics, the single-gene
-> 500-gene ablation and BrainSMASH are unaffected. The 20-gene target store and
-> the 500-gene `selected_panel_gene` flag have already been rebuilt. Until the
-> 20-gene rerun is adopted, `make verify-results` fails by design on
-> pilot20.gene_order, calibration.schema and
-> calibration.skipped_panel_genes_missing.
+The previous pipeline paired MERFISH targets with MRI that were not
+anatomically aligned. Cells (native CCFv3 mm coordinates) were binned with
+`floor(mm / 0.05)` straight onto the DevCCF P56 MRI grid (256x182x360), whose AP
+axis runs posterior->anterior and whose origin and extent differ from CCFv3:
+72.4% of cells landed in brain and cell-label agreement was at chance (0.45%).
+On the native CCFv3 grid, 97.6% of cells are in brain and 83.4% carry the
+annotation label of their voxel. This branch therefore moves **every array onto
+the native CCFv3 50 um grid** (`CCFv3_50um_LR_DV_AP_228x160x264`; LR index 0 =
+left, DV index 0 = dorsal, AP index 0 = anterior) and resamples the MRI into it
+(stage 00). Methods (gene-panel rule, target construction, smoothing, U-Net
+recipe, folds, baselines, BrainSMASH, metrics) are unchanged; only the grid and
+inputs changed. See `REBUILD_SPEC.md`.
 
-| analysis | result |
-|---|---|
-| 20-gene ensemble (stale: Nfix panel) | mean r 0.610; raw R² 0.279; 20/20 genes with R² > 0 |
-| MRI-only pointwise ridge (stale: Nfix panel) | mean r 0.228; R² -0.040 |
-| MRI-only texture ridge (stale: Nfix panel) | mean r 0.286; R² -0.018 |
-| targeted 500-gene ensemble | mean r 0.239; 481/500 r > 0; mean R² -0.001; 259/500 R² > 0 |
-| BrainSMASH, six MRI channels | 3,000 tests over 37,710 bins; 2,211 naive and 143 corrected within-channel positives |
+## Results status
 
-Template intensity and CCF region identity are not prediction inputs and are not
-primary comparators. Optional baseline diagnostics that use them require
---include-diagnostics and are kept outside the paper comparison.
-
-## 20-gene panel selection
-
-The 20-gene panel is exactly the top 20 of one ranking. For each of the 500
-non-Blank MERFISH genes, cells are mapped into native 50-um CCFv3 voxels
-(z, y, x); voxels inside the annotation mask with at least one cell are kept
-(628,088). Per voxel, raw counts are summed, normalized to 1e4 and log1p
-transformed. Each gene is scored by the maximum |Pearson r| between that
-expression and the six P56 MRI contrasts (T2, ADC, DWI, FA, A0, MTR; the CCFv3
-Template is excluded). The panel is the 20 highest-scoring genes. This is not
-the BrainSMASH table, which uses a different endpoint and gives a different
-top 20.
-
-The ranking uses all voxels in both hemispheres and no model. It never sees
-model predictions, but it does see the expression of each fold's held-out
-hemisphere. See 01_exploration/gene_selection.py for provenance.
+**Pending rerun.** All results from the DevCCF-grid pipeline were removed:
+`expected_results.json`, `data/manifests/{paper_artifacts,result_sources,
+training_protocol,runtime_environment}.json` and `04_figures/source_data/` are in
+a pending state until the CCFv3-grid rerun is complete and frozen. While
+`expected_results.json` has `"status": "PENDING_RERUN"`, `make verify-results`
+reports PENDING and exits 0. Freeze by filling the expected values from the
+rerun, setting the status to `FROZEN`, and running `make artifact-manifest
+result-manifest`.
 
 ## Start here
 
-Create the tested direct-dependency environment:
+Create the tested environment (includes `antspyx` and `pynrrd` for stage 00):
 
     conda env create -f environment.yml
     conda activate mri2st
 
-On a clean clone, run all checks backed by tracked compact sources:
+On a clean clone, run the checks that need no data or GPU (also run by CI):
 
     make verify-offline
 
-After staging the frozen local data described below, add exact core-input hash
-and schema verification:
+After staging the inputs below, add input hash and schema verification:
 
     make verify
 
-The compact evaluator tables used by the manuscript are tracked, so
-``make verify-offline``, ``make verify-results`` and CI do not require GPUs or
-restricted raw data.
+## Inputs
 
-## Local data
+| input | path (gitignored) | used by |
+|---|---|---|
+| DevCCF P56 MRI archive (`P56.zip`, doi:10.6084/m9.figshare.26377171) | `data/external/mri/P56.zip` | stage 00 registration only |
+| Allen CCFv3 template and annotation, 25 and 50 um (ccf_2017) | `data/external/ccfv3_native/*.nrrd` (`make fetch-ccfv3`) | registration; analysis grid |
+| MERFISH raw and processed-log2 H5AD (Allen ABC, C57BL6J-638850) | `data/external/merfish/expression/` | targets, gene ranking / BrainSMASH |
+| MERFISH CCF coordinate join | `data/external/merfish/coords/abc_merfish_ccf_coordinates_joined.csv.gz` | cell -> voxel mapping |
 
-Large inputs and artifacts are staged under data/ and explicitly gitignored:
+Derived inputs, all on the CCFv3 grid and written by in-repo scripts:
+`data/derived/registration/P56_MRI-<C>_in_CCFv3_50um.nii.gz` (six contrasts),
+`data/derived/grid/{annotation,brain_mask,template}_50um.npy` + `grid.json`, and
+`data/derived/targets/target_store*.h5`. The brain mask is `annotation > 0`
+everywhere. `data/manifests/paper_inputs.json` records sizes and SHA-256 values;
+see `data/README.md`.
 
-    data/
-      external/                 raw Allen/CCF/DevCCF inputs
-      derived/targets/          frozen 20- and 500-gene target stores and caches
-      artifacts/model_runs/     weights and saved predictions
-      artifacts/baselines/      fitted baseline weights and predictions
-      artifacts/brainsmash/     association caches and results
-      manifests/                tracked paths, sizes, hashes and provenance
+## Pipeline (Make order)
 
-This working copy already contains local copies. They will not appear in git
-status. Run:
+Stages are separated by cost; full training and BrainSMASH are never launched
+by `make verify`.
 
-    make verify-data
-    make verify-data-all
+| step | command | output |
+|---|---|---|
+| 00 atlas | `make fetch-ccfv3` | `data/external/ccfv3_native/` |
+| 00 registration | `make register` then `make register-qc` | registered MRI + QC JSON |
+| grid assets | `make grid-assets` | `data/derived/grid/` |
+| axis audit | `make axis-audit` | fails on any grid/orientation/alignment violation |
+| gene ranking | `make rank-genes` then `make select-panel` | 500-gene ranking and the 20-gene panel |
+| targets | `make targets20 targets500 cache500` | target stores and the 500-gene cache |
+| models | `make train20 train500 NGPU=8` then `make evaluate20 evaluate500` | `data/artifacts/model_runs/` |
+| baselines | `make baselines` | `data/artifacts/baselines/hemisphere_transfer/` |
+| ablations | `make ablate-receptive-field ablate-single-gene NGPU=8` | `data/artifacts/ablations/` |
+| association | `make association-preflight` then `make association NWORKERS=64` | `data/artifacts/brainsmash/` |
+| lineage | `make verify-lineage` | exact model/baseline held-out lineage |
+| figures | `make figures` | `04_figures/source_data/` and `04_figures/generated/` |
 
-The first hashes the frozen modeling inputs. The second also checks the raw
-target-building and processed BrainSMASH inputs. See data/README.md.
+The 500-gene cache expands the compressed target arrays so that workers share
+memory-mapped pages. `NGPU` defaults to one; set `BATCH` for the 500-output
+model if GPU memory differs from the recorded protocol (batch size 8; see
+`data/manifests/training_protocol.json`).
 
-## Exact workflow
+The receptive-field ablation compares six square in-plane crop widths (0.40 to
+6.20 mm) while holding the architecture, nine-slice context, recipe and
+ensemble fixed; RF84 and RF124 use dilated convolutions. Cropped-input scores
+compare conditions and are not directly comparable to the full-slice model.
+The single-gene ablation trains each of the 500 genes as an independent
+one-output model with the same backbone and recipe (seed 0; 1,000 fold-model
+trainings). See `03_models/README.md`.
 
-The commands below are intentionally separated by cost. Full training and
-BrainSMASH are never launched by make verify.
+BrainSMASH uses the distinct Allen processed-log2 cell-mean endpoint, not the
+model's smoothed pseudobulk target. The preflight reconstructs bins and naive
+correlations; the full run is 500 genes x 1,000 spatial surrogates.
 
-Target construction, using the production cell_label join:
+## 20-gene panel selection
 
-    make targets20
-    make targets500
-    make cache500
+The 20-gene panel is exactly the top 20 of one ranking. For each of the 500
+non-Blank MERFISH genes, cells are mapped into native 50 um CCFv3 voxels
+`floor((z, y, x) / 0.05)`; voxels inside the annotation mask with at least one
+cell are kept. Per voxel, raw counts are summed, normalized to 1e4 and log1p
+transformed. Each gene is scored by the maximum |Pearson r| between that
+expression and the six registered MRI contrasts (T2, ADC, DWI, FA, A0, MTR; the
+CCFv3 template is excluded). The panel is the 20 highest-scoring genes. This is
+not the BrainSMASH table, which uses a different endpoint.
 
-The 500-gene cache expands the compressed target arrays to approximately 42 GB
-so multiple workers share memory-mapped pages instead of independently
-decompressing the HDF5 store.
-
-MRI-only baselines:
-
-    make baselines
-
-Locked models:
-
-    make train20 NGPU=4
-    make train500 NGPU=4
-
-Receptive-field ablation (six fields from 0.40 to 6.20 mm):
-
-    make ablate-receptive-field NGPU=4
-
-The ablation asks how much surrounding in-plane MRI context is useful for gene
-prediction. It compares six crop widths while holding the U-Net architecture,
-nine-slice input context, training recipe, and ensemble design fixed. Both
-dense tiled evaluation and a complementary center-only checkpoint evaluation
-are available. RF84 and RF124 use dilated convolutions to enlarge spatial
-sampling without changing model depth or parameter count, helping isolate
-receptive field from architectural complexity. Because these models receive
-cropped inputs rather than the paper model's complete slices, their scores are
-intended for comparisons among ablation conditions and are not directly
-comparable to the reported paper model score. See ``03_models/README.md`` for
-the full design and commands.
-
-Single-gene full-panel ablation (500 independent one-output models):
-
-    make ablate-single-gene NGPU=8
-
-This keeps the original full-slice U-Net backbone and training recipe but
-trains each of the 500 genes independently instead of using one shared
-500-output model. One seed is the default because it already requires 1,000
-fold-model trainings. See ``03_models/README.md`` for resuming, additional
-seeds, storage controls, and output details.
-
-The default NGPU is one. The manuscript runs used four A100 40-GB GPUs. Set
-BATCH for the 500-output model if memory differs.
-
-The frozen launch protocol used batch size 8 for both panels. See
-``data/manifests/training_protocol.json`` for the reconstructed launch record,
-the exact software/GPU capture, and the legacy-metadata limitation.
-
-Re-evaluate already staged predictions without retraining:
-
-    make evaluate20
-    make evaluate500
-    make verify-lineage
-
-The lineage gate performs 1,210 exact array comparisons across 24 files. Of
-these, 810 compare the dedicated and targeted-panel models across every seed,
-fold and shared gene; 400 additionally assert that the MRI-only baselines use
-the same held-out coordinates and targets as the neural models.
-
-BrainSMASH uses the distinct Allen processed-log2 cell-mean endpoint described
-in Methods, not the model's smoothed pseudobulk target:
-
-    make association-preflight
-    make association NWORKERS=64
-
-The preflight reconstructs bins and naive correlations. The full target is
-500 genes x 1,000 spatial surrogates and is computationally expensive.
-
-Figure source data and runnable quantitative panels:
-
-    make source-data
-    make figures
-
-The three final main composites, component scripts and exact compact CSV
-sources are under `04_figures`. The final layouts were assembled from the
-reproducible panels and retained as frozen visual artifacts; see
-`04_figures/README.md` for the tracked-versus-regenerated contract. The
-manuscript and journal-submission package are maintained separately.
+The ranking uses all voxels in both hemispheres and no model. It never sees
+model predictions, but it does see the expression of each fold's held-out
+hemisphere. See `01_exploration/gene_selection.py`.
 
 ## Repository map
 
-| path | paper role |
+| path | role |
 |---|---|
-| 01_exploration | target-builder entry point, voxelwise-correlation gene selection, processed-log2 BrainSMASH |
-| shared/modeling/phase1 | production cell-ID join, sufficient statistics, smoothing and target-store schema |
-| 02_baselines | no-input null and paper MRI-only ridge comparators |
-| 03_models | locked 20-/500-output U-Net, caching, training, evaluation and calibration |
-| 04_figures | compact source data and figure component scripts |
-| scripts | failing data/result gates and synthetic model smoke test |
+| 00_registration | DevCCF P56 MRI -> native CCFv3 registration and its QC |
+| shared/modeling | grid config, the single cell -> voxel mapping, loaders, axis audit, target builder |
+| 01_exploration | gene ranking / panel selection, processed-log2 BrainSMASH |
+| 02_baselines | no-input null and MRI-only ridge comparators |
+| 03_models | locked 20-/500-output U-Net, caching, training, evaluation, calibration, ablations |
+| 04_figures | source-data builder and the manuscript figure scripts (Fig. 1-4, Supplementary Figs. S1-S2) |
+| scripts | grid-asset builder, data/result gates, manifests, synthetic model smoke test |
 
 ## Reproducibility contract
 
+- Every array and derived artifact is on `CCFv3_50um_LR_DV_AP_228x160x264` and
+  records that tag; loaders assert it.
 - Seeds are 0, 1, 2, 3 and 4.
 - Both outer directions are scored separately, then metrics are averaged per
   gene across directions and finally across genes.
-- Target and truth gene order are validated before model loading.
-- The model evaluator verifies saved truth equality across ensemble members and
-  writes per-fold/per-gene CSV plus JSON summary.
+- Target and truth gene order are validated before model loading; the model
+  evaluator verifies saved truth equality across ensemble members.
 - Expected-result checks use a 0.002 numerical tolerance; positive-count claims
   are exact.
 - GPU bitwise identity is not promised across different CUDA hardware, but the

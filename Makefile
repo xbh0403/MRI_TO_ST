@@ -2,17 +2,22 @@ PYTHON ?= python
 NGPU ?= 1
 NWORKERS ?= 64
 
-.PHONY: help verify verify-offline verify-data verify-data-all verify-results test smoke \
-        verify-lineage axis-audit targets20 targets500 cache500 baselines train20 train500 \
+.PHONY: help verify verify-offline verify-data verify-data-all verify-results test test-shared smoke \
+        verify-lineage fetch-ccfv3 register register-qc grid-assets axis-audit rank-genes select-panel targets20 targets500 cache500 baselines train20 train500 \
         evaluate20 evaluate500 association-preflight association association-archive \
-        ablate-receptive-field ablate-single-gene source-data source-data-refresh figure1-components figures \
+        ablate-receptive-field ablate-single-gene source-data figure1 figure2 figure3 figure4 \
+        supplementary-figures figures \
         artifact-manifest result-manifest
 
 help:
-	@echo "Verification: verify-offline, verify, verify-data, verify-data-all, verify-lineage, verify-results, test, smoke"
-	@echo "CPU/data: axis-audit, targets20, targets500, cache500, baselines, association-preflight"
+	@echo "Verification: verify-offline, verify, verify-data, verify-data-all, verify-lineage (after runs), verify-results, test, smoke"
+	@echo "Grid/inputs: fetch-ccfv3, register, register-qc, grid-assets"
+	@echo "CPU/data: axis-audit, rank-genes, select-panel, targets20, targets500, cache500, baselines,"
+	@echo "          association-preflight, association, association-archive"
 	@echo "GPU: train20, train500, evaluate20, evaluate500, ablate-receptive-field, ablate-single-gene"
-	@echo "Outputs: source-data, figures"
+	@echo "Outputs: source-data, figures (figure1..figure4, supplementary-figures), artifact-manifest, result-manifest"
+	@echo "Order: register grid-assets axis-audit rank-genes select-panel targets20 targets500 cache500"
+	@echo "       train20 train500 evaluate20 evaluate500 baselines association ablate-* source-data figures"
 
 verify: verify-offline verify-data
 
@@ -30,15 +35,39 @@ verify-lineage:
 verify-results:
 	$(PYTHON) scripts/verify_results.py
 
-test:
-	cd 01_exploration && $(PYTHON) -m unittest discover -p 'test_*.py'
+test: test-shared
+	cd 01_exploration && PYTHONPATH="$(CURDIR)/shared" $(PYTHON) -m unittest discover -p 'test_*.py'
 	cd 03_models && $(PYTHON) -m unittest discover -p 'test_*.py'
+
+test-shared:
+	PYTHONPATH="$(CURDIR)/shared" $(PYTHON) -m unittest discover -s shared -t shared -p 'test_*.py'
 
 smoke:
 	$(PYTHON) scripts/smoke_model.py
 
+# Native Allen CCFv3 template/annotation (25 um registration target, 50 um analysis grid).
+fetch-ccfv3:
+	$(PYTHON) 00_registration/fetch_ccfv3.py
+
+# DevCCF P56 MRI -> native CCFv3 50 um (ANTs SyN; FLIP_AP=1, FIXED_RES_UM=25 by default).
+register: fetch-ccfv3
+	$(PYTHON) 00_registration/register_devccf_to_ccfv3.py
+
+register-qc:
+	$(PYTHON) 00_registration/qc_cell_alignment.py
+
+grid-assets:
+	$(PYTHON) scripts/build_grid_assets.py
+
 axis-audit:
 	PYTHONPATH="$(CURDIR)/shared" $(PYTHON) -m modeling.phase0.axis_audit
+
+# 20-gene panel: rank 500 genes by voxelwise MRI correlation, then write 01_exploration/panel20.txt.
+rank-genes:
+	cd 01_exploration && PYTHONPATH="$(CURDIR)/shared" $(PYTHON) rank_genes.py --n-workers $(NWORKERS)
+
+select-panel:
+	cd 01_exploration && PYTHONPATH="$(CURDIR)/shared" $(PYTHON) gene_selection.py --write
 
 targets20:
 	PYTHONPATH="$(CURDIR)/shared" $(PYTHON) -m modeling.phase1.build_targets \
@@ -52,6 +81,9 @@ targets500:
 cache500:
 	cd 03_models && PANEL=full500 $(PYTHON) cache_targets.py
 
+# MRI-only baselines (Table 2). Needs register, grid-assets and targets20. The ensemble
+# reference row is read from data/artifacts/model_runs/pilot20/ensemble_per_gene.csv, so run
+# after train20 -> evaluate20, and before source-data (which reads baselines/summary.csv).
 baselines:
 	cd 02_baselines && $(PYTHON) run_baselines.py
 
@@ -70,50 +102,60 @@ evaluate500:
 	cd 03_models && PANEL=full500 $(PYTHON) evaluate.py
 	cd 03_models && PANEL=full500 $(PYTHON) verify.py
 
+# Dense-tile training/evaluation (..._densecrop_eval), then the center-only re-evaluation of the
+# same checkpoints (..._center_eval/receptive_field_ablation.csv, read by Fig. 4).
 ablate-receptive-field:
 	cd 03_models && NGPU=$(NGPU) PY="$(PYTHON)" bash run_receptive_field_ablation.sh
+	cd 03_models && $(PYTHON) evaluate_receptive_field_centers.py
 
 ablate-single-gene:
 	cd 03_models && NGPU=$(NGPU) PY="$(PYTHON)" bash run_single_gene_ablation.sh
 
 association-preflight:
-	cd 01_exploration && $(PYTHON) run_brainsmash.py --paper-only --preflight-only
+	cd 01_exploration && PYTHONPATH="$(CURDIR)/shared" $(PYTHON) run_brainsmash.py --paper-only --preflight-only
 
 association:
-	cd 01_exploration && $(PYTHON) run_brainsmash.py --paper-only --n-workers $(NWORKERS)
+	cd 01_exploration && PYTHONPATH="$(CURDIR)/shared" $(PYTHON) run_brainsmash.py --paper-only --n-workers $(NWORKERS)
 
 association-archive:
-	cd 01_exploration && $(PYTHON) run_brainsmash.py --n-workers $(NWORKERS)
+	cd 01_exploration && PYTHONPATH="$(CURDIR)/shared" $(PYTHON) run_brainsmash.py --n-workers $(NWORKERS)
 
 source-data:
-	$(PYTHON) 04_figures/paper_figures/make_source_data.py
+	$(PYTHON) 04_figures/scripts/make_source_data.py
 	$(PYTHON) scripts/verify_results.py
 
-source-data-refresh:
-	$(PYTHON) 04_figures/paper_figures/make_source_data.py --refresh-model-metrics
-	$(PYTHON) scripts/verify_results.py
+# Manuscript figures (Fig. 1-4, Supplementary Figs. S1-S2) -> 04_figures/generated/.
+# Fig. 1 needs the grid assets, registered MRI and MERFISH coordinates; Figs. 2-4 and S1-S2
+# need `make source-data` (and Fig. 2A the pilot20 predictions, Fig. 4 the two ablations).
+FIGS := 04_figures/scripts
+FIGOUT := 04_figures/generated
 
-figure1-components:
-	$(PYTHON) 04_figures/figures_v3/scripts/mri_6channels_combined.py \
-		--out 04_figures/generated/main/fig1/mri_6channels_combined.png
-	$(PYTHON) 04_figures/figures_v3/scripts/st_raw_sections.py \
-		--out 04_figures/generated/main/fig1/st_raw_sections.png
-	$(PYTHON) 04_figures/figures_v3/scripts/fig_hemisphere_transfer.py \
-		--out 04_figures/generated/main/fig1/hemisphere_transfer.png
-	$(PYTHON) 04_figures/figures_v3/scripts/fig_input_coronal_2p5d.py \
-		--out 04_figures/generated/main/fig1/input_coronal_2p5d.png
-	$(PYTHON) 04_figures/figures_v3/scripts/unet_architecture.py \
-		--out 04_figures/generated/main/fig1/unet_architecture.png
-	$(PYTHON) 04_figures/figures_v3/scripts/plot_3d_merfish_ccfv3_scatter.py \
-		--out 04_figures/generated/main/fig1/registration_3d_ccfv3_merfish_sections.png
+figure1:
+	$(PYTHON) $(FIGS)/mri_single_panel.py --out $(FIGOUT)/fig1/mri_single_panel.png --ap-mm 7.5
+	$(PYTHON) $(FIGS)/st_raw_sections.py --out $(FIGOUT)/fig1/st_raw_sections.png
+	$(PYTHON) $(FIGS)/plot_3d_merfish_ccfv3_scatter.py \
+		--out $(FIGOUT)/fig1/registration_3d_ccfv3_merfish_sections.png
+	$(PYTHON) $(FIGS)/fig_hemisphere_transfer.py --out $(FIGOUT)/fig1/hemisphere_transfer.png
+	$(PYTHON) $(FIGS)/fig_input_coronal_2p5d.py --mode input --inset --out $(FIGOUT)/fig1/unet_in.png
+	$(PYTHON) $(FIGS)/fig_input_coronal_2p5d.py --mode output --inset --out $(FIGOUT)/fig1/unet_out.png
+	$(PYTHON) $(FIGS)/unet_architecture.py --out $(FIGOUT)/fig1/unet_architecture.png \
+		--asset-in $(FIGOUT)/fig1/unet_in.png --asset-out $(FIGOUT)/fig1/unet_out.png
 
-figures: source-data figure1-components
-	$(PYTHON) 04_figures/figures_v3/scripts/fig2_bc_pergene.py \
-		--outdir 04_figures/generated/main/fig2
-	$(PYTHON) 04_figures/figures_v3/scripts/fig3_panels.py \
-		--outdir 04_figures/generated/main/fig3
-	$(PYTHON) 04_figures/figures_v3/scripts/fig_prediction_maps_grid.py \
-		--out 04_figures/generated/main/fig2/panel_a_20genes.png --grid 5x4
+figure2:
+	$(PYTHON) $(FIGS)/fig_prediction_maps.py --out $(FIGOUT)/fig2/panel_a_4genes_2x2.png \
+		--grid 2x2
+	$(PYTHON) $(FIGS)/fig2_bc_pergene.py --outdir $(FIGOUT)/fig2
+
+figure3:
+	$(PYTHON) $(FIGS)/fig3_panels.py --outdir $(FIGOUT)/fig3
+
+figure4:
+	$(PYTHON) $(FIGS)/fig4_ablations.py --out $(FIGOUT)/fig4/fig4.png
+
+supplementary-figures:
+	$(PYTHON) $(FIGS)/supplementary_figures.py --outdir $(FIGOUT)/supplementary
+
+figures: figure1 source-data figure2 figure3 figure4 supplementary-figures
 
 artifact-manifest:
 	$(PYTHON) scripts/build_artifact_manifest.py

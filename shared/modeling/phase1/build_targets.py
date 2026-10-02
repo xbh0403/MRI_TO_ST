@@ -11,18 +11,25 @@ import numpy as np
 
 from modeling.shared.config import (
     EXPRESSION_PREPROCESSING,
+    GRID_TAG,
     H5AD,
+    MAX_OUT_OF_BRAIN_FRACTION,
     N_FOLDS,
     BUFFER_VOXELS,
-    TARGET_GENES,
     SHAPE_50UM,
     SMOOTH_SIGMA,
     SMOOTH_SUPPORT_THRESHOLD,
     TARGETS_DIR,
     TARGET_STORE_H5,
     QC_DIR,
+    load_target_genes,
 )
-from modeling.shared.data_io import load_annotation_50um, load_ccf_coordinates, build_bin_assignments
+from modeling.shared.data_io import (
+    build_bin_assignments,
+    load_annotation_50um,
+    load_brain_mask_50um,
+    load_ccf_coordinates,
+)
 from modeling.phase1.smoothing import smooth_all_targets
 from modeling.phase1.splits import build_blocked_folds
 from modeling.phase1.target_store import load_materialized_targets, save_target_store
@@ -48,7 +55,7 @@ def parse_args() -> argparse.Namespace:
         nargs="+",
         default=None,
         help="Explicit list of gene symbols to build. Mutually exclusive with --all-genes. "
-             "Defaults to TARGET_GENES (the 20-gene set used by the report) if neither flag is set.",
+             "Defaults to the 20-gene panel (01_exploration/panel20.txt) if neither flag is set.",
     )
     parser.add_argument(
         "--all-genes",
@@ -95,7 +102,7 @@ def parse_args() -> argparse.Namespace:
         args.genes = _resolve_all_non_blank_genes(H5AD)
         args.skip_per_gene_qc = True
     elif args.genes is None:
-        args.genes = list(TARGET_GENES)
+        args.genes = load_target_genes()
 
     return args
 
@@ -118,19 +125,17 @@ def main() -> None:
 
     print("\n[1/5] Loading annotation and coordinates ...")
     annotation = load_annotation_50um()
-    brain_mask = annotation > 0
+    brain_mask = load_brain_mask_50um()
     coords_df = load_ccf_coordinates()
     flat_indices, ijk, in_brain = build_bin_assignments(coords_df, annotation)
 
-    # ----- Cell-attrition cascade (logged because losses are large enough to matter) -----
+    # ----- Cell-attrition cascade -----
     # The pipeline reads the raw h5ad (with N_h5ad cells) and the CCF-coords CSV (with
-    # N_csv cells), joins them on cell_label, then filters to cells whose 50um voxel has
-    # annotation > 0. Each stage drops cells; print all four ifcounts so the loss is not
-    # silent. Typical losses on this dataset (P56 CCFv3):
+    # N_csv cells), joins them on cell_label, then keeps cells whose 50 um voxel on the
+    # native CCFv3 grid has annotation > 0. Print every count so the loss is not silent:
     #   h5ad ~ 4.33M -> CSV ~ 3.74M (-14%, sections 1-4 + 68-69 lack CCF coords)
-    #   CSV  ~ 3.74M -> in-brain ~ 2.69M (-28%, cells whose literal annotation voxel == 0;
-    #          the CSV's own parcellation_index considers many of them assigned, but we
-    #          require an annotated voxel because the MRI signal there is otherwise zero)
+    #   CSV  ~ 3.74M -> in-brain (~2.4% loss on native CCFv3). A larger loss means the
+    #          cells and the annotation are not on the same grid, so it is fatal.
     with h5py.File(H5AD, "r") as _h:
         n_h5ad = int(_h["obs/cell_label"].shape[0])
     n_csv = len(coords_df)
@@ -142,10 +147,12 @@ def main() -> None:
     print(f"  Cells in annotated brain         : {n_brain:,}  "
           f"(-{n_csv-n_brain:,}, {pct(n_csv-n_brain, n_csv):.1f}% of CSV)")
     print(f"  -> retention overall             : {pct(n_brain, n_h5ad):.1f}% of h5ad")
-    if pct(n_csv-n_brain, n_csv) > 5.0:
-        print(f"  [WARNING] >5% of CSV-mapped cells fall in annotation==0 voxels. "
-              f"This is expected for this dataset (~28%) but verify your annotation "
-              f"matches what the CCF coords were registered against.")
+    if n_csv - n_brain > MAX_OUT_OF_BRAIN_FRACTION * n_csv:
+        raise RuntimeError(
+            f"{pct(n_csv-n_brain, n_csv):.1f}% of CSV-mapped cells fall outside the brain "
+            f"(limit {100*MAX_OUT_OF_BRAIN_FRACTION:.0f}%): cells and annotation are not "
+            f"on the same grid ({GRID_TAG})."
+        )
 
     # ------------------------------------------------------------------
     # 2. Identify pilot gene columns
@@ -166,7 +173,7 @@ def main() -> None:
     # ------------------------------------------------------------------
     print("\n[3/5] Building h5ad row-to-voxel mapping ...")
     row_flat_idx, row_ijk = build_h5ad_row_to_voxel_map(
-        H5AD, coords_df, flat_indices, in_brain,
+        H5AD, coords_df, flat_indices, in_brain, ijk,
     )
     valid_rows = int((row_flat_idx >= 0).sum())
     print(f"  Valid h5ad rows mapped to brain voxels: {valid_rows:,}  "
@@ -193,9 +200,8 @@ def main() -> None:
     print(f"  Total cells accumulated: {stats_all.n_total.sum():,.0f}")
 
     # Skip computing unused per-gene targets in log_only mode — at 500 genes,
-    # each (n_genes, 256, 182, 360) float32 array is ~33 GB, so dropping the
-    # two unused ones cuts ~67 GB off the peak footprint (the difference
-    # between fitting in the 128 GB Slurm cgroup and an OOM).
+    # each (n_genes, 228, 160, 264) float32 array is ~19 GB, so dropping the
+    # two unused ones cuts ~39 GB off the peak footprint.
     if args.save_targets == "log_only":
         targets_to_compute = {"mean_log_expr"}
     else:
@@ -234,6 +240,19 @@ def main() -> None:
     save_target_store(args.output, stats_all, targets_all, folds)
     print(f"  Saved target store: {args.output}  ({time.time() - t_save:.1f}s)")
 
+    # Per-gene raw-vs-smoothed QC plots, while stats_all and the linear pseudobulk are still
+    # in memory (they are freed below). Skipped under --skip-per-gene-qc (auto-true under
+    # --all-genes) or when --save-targets dropped the linear pseudobulk.
+    if not args.skip_per_gene_qc and "pseudo_bulk_linear" in targets_all:
+        from modeling.phase1.qc_plots import plot_raw_vs_smoothed
+        QC_DIR.mkdir(parents=True, exist_ok=True)
+        for g, gene in enumerate(found_genes):
+            plot_raw_vs_smoothed(stats_all, targets_all, g, gene, annotation, QC_DIR)
+    else:
+        print(f"  Skipping per-gene raw-vs-smoothed plots "
+              f"(skip_per_gene_qc={args.skip_per_gene_qc}, "
+              f"linear_target_present={'pseudo_bulk_linear' in targets_all}).")
+
     # Capture summary stats we still need (valid voxel count per gene) *before*
     # freeing the big arrays. After this point we still want to write QC plots
     # and the milestone report, but holding stats_all + targets_all in memory
@@ -259,24 +278,7 @@ def main() -> None:
     print("Generating QC plots ...")
     QC_DIR.mkdir(parents=True, exist_ok=True)
 
-    from modeling.phase1.qc_plots import plot_raw_vs_smoothed, plot_support_coverage, plot_fold_boundaries
-
-    # Per-gene raw-vs-smoothed plots: requires pseudo_bulk_linear in targets_all
-    # (the plotter references it). Skip when --skip-per-gene-qc (auto-true under
-    # --all-genes) or when --save-targets dropped the linear pseudobulk.
-    can_plot_per_gene = (
-        not args.skip_per_gene_qc
-        and "pseudo_bulk_linear" in targets_all
-    )
-    if can_plot_per_gene:
-        for g, gene in enumerate(found_genes):
-            plot_raw_vs_smoothed(
-                stats_all, targets_all, g, gene, annotation, QC_DIR,
-            )
-    else:
-        print(f"  Skipping per-gene raw-vs-smoothed plots "
-              f"(skip_per_gene_qc={args.skip_per_gene_qc}, "
-              f"linear_target_present={'pseudo_bulk_linear' in targets_all}).")
+    from modeling.phase1.qc_plots import plot_support_coverage, plot_fold_boundaries
 
     plot_support_coverage(targets_all["valid_masks"], found_genes, brain_mask, QC_DIR)
     plot_fold_boundaries(folds, n_total_keep, annotation, QC_DIR)
@@ -289,7 +291,7 @@ def main() -> None:
         "=" * 50,
         f"Requested genes found: {len(found_genes)}/{len(requested_genes)}",
         f"Total cells accumulated: {n_total_keep.sum():,.0f}",
-        f"Grid shape: {SHAPE_50UM}",
+        f"Grid: {GRID_TAG}  shape {SHAPE_50UM}",
         f"Expression preprocessing: {EXPRESSION_PREPROCESSING}",
         f"Smoothing sigma: {SMOOTH_SIGMA}",
         f"Support threshold: {SMOOTH_SUPPORT_THRESHOLD}",

@@ -21,7 +21,8 @@ out/
 logs/
 *.log
 
-# Large external / derived data — NOT the small bundled *.npy arrays under */data/
+# Large external / derived data (grid assets are built into data/derived/grid by
+# `make grid-assets`; no grid arrays are tracked)
 *.h5
 *.h5ad
 *.zip
@@ -44,7 +45,6 @@ data/artifacts/
 /CITATION.cff
 /RELEASE_CHECKLIST.md
 /scripts/package_paper_assets.py
-/04_figures/paper_figures/make_supplement.py
 
 # LaTeX build artifacts
 paper/**/*.aux

@@ -1,199 +1,207 @@
 #!/usr/bin/env python3
-"""Empirical verification of which NIfTI axis is left-right.
+"""Audit the analysis grid: every check must pass or the process exits non-zero.
 
-Method:
-  For each candidate axis (i=0, j=1, k=2) of the 50um annotation volume,
-  flip the volume along that axis and compute both exact-label Dice-style
-  overlap and binary brain-support Dice. The axis with the highest label
-  symmetry score is the left-right axis.
+Checks on the native CCFv3 50 um grid (config.GRID_TAG):
+  1. grid       annotation shape == SHAPE_50UM and dtype uint32 (ids > 65535 intact).
+  2. LR axis    axis 0 is the mirror-symmetry axis of the annotation (best flip label
+                Dice). Handedness (index 0 = left) is the CCFv3 z-axis convention; a
+                symmetric atlas cannot verify it.
+  3. AP axis    x_ccf is the sectioning axis (smallest within-section std of the cells),
+                and AP runs anterior -> posterior: MOB centroid AP < CB centroid AP.
+  4. DV axis    DV runs dorsal -> ventral: Isocortex centroid DV < HY centroid DV.
+  5. midline    (first + last occupied LR index) // 2 == SHAPE_50UM[0] // 2 (114).
+  6. cells      on a seeded sample of cells: in-brain fraction > 0.95 and agreement of
+                the cell's ABC parcellation (parcellation_index -> annotation25_id) with
+                the annotation at its voxel > 0.8 (old DevCCF grid: 0.72 / 0.006).
+  7. MRI        (when `make register` has run) every contrast carries GRID_TAG, has shape
+                SHAPE_50UM and finite values; qc_registration.json is the default run
+                (grid GRID_TAG, FLIP_AP, 25 um fixed); Dice(T2 > 0, brain mask) > 0.9; and the registration's own
+                QC label agreement (CCFv3 annotation warped into P56 vs the release's P56
+                annotation) > 0.8. Reported as PENDING when the MRI is not there yet.
+Landmark voxel sets come from 00_registration/metadata/parcellation_index_to_structure_id.csv
+(annotation25_id of every ABC substructure in the division / structure).
 
-  Also compute per-section MERFISH cell counts along x_ccf to confirm it
-  is the sectioning (AP) axis.
+Run:  make axis-audit   (writes data/derived/qc/axis_audit.json)
 """
 
 from __future__ import annotations
 
+import json
 import sys
 
 import numpy as np
+import pandas as pd
 
-from modeling.shared.config import SHAPE_50UM, VOXEL_50UM
-from modeling.shared.data_io import load_annotation_50um, load_ccf_coordinates
+from modeling.shared.config import (
+    CCF_CSV,
+    GRID_TAG,
+    MRI_CONTRASTS_NO_TEMPLATE,
+    PARCELLATION_LUT,
+    QC_DIR,
+    REGISTRATION_DIR,
+    SHAPE_50UM,
+    mri_path,
+)
+from modeling.shared.data_io import (
+    build_bin_assignments,
+    load_annotation_50um,
+    load_brain_mask_50um,
+    load_mri_contrast,
+)
+from modeling.shared.hemisphere import hemisphere_midline
+
+MIN_IN_BRAIN = 0.95
+MIN_LABEL_AGREEMENT = 0.8
+MIN_MRI_DICE = 0.9
+CELL_SAMPLE = 200_000
+SEED = 0
 
 
-def _dice_with_flip(vol: np.ndarray, axis: int) -> float:
-    """Exact-label Dice-style overlap between *vol* and its flip."""
+class Audit:
+    """Collects named checks; `failed` lists every violation."""
+
+    def __init__(self) -> None:
+        self.results: dict[str, dict] = {}
+        self.failed: list[str] = []
+
+    def check(self, name: str, ok: bool, **values) -> None:
+        self.results[name] = {"ok": bool(ok), **values}
+        print(f"  [{'PASS' if ok else 'FAIL'}] {name}: {values}")
+        if not ok:
+            self.failed.append(name)
+
+    def pending(self, name: str, reason: str) -> None:
+        self.results[name] = {"ok": None, "pending": reason}
+        print(f"  [PENDING] {name}: {reason}")
+
+
+def _label_dice_with_flip(vol: np.ndarray, axis: int) -> float:
+    """Exact-label Dice-style overlap between *vol* and its flip along *axis*."""
     flipped = np.flip(vol, axis=axis)
-    orig_mask = vol > 0
-    flip_mask = flipped > 0
-    match = (vol == flipped) & orig_mask & flip_mask
-    return float(2 * match.sum()) / float(orig_mask.sum() + flip_mask.sum() + 1e-12)
+    match = (vol == flipped) & (vol > 0)
+    return float(2 * match.sum()) / float(2 * (vol > 0).sum())
 
 
-def _mask_dice_with_flip(vol: np.ndarray, axis: int) -> float:
-    """Dice overlap of binary nonzero support between *vol* and its flip."""
-    flipped = np.flip(vol, axis=axis)
-    orig_mask = vol > 0
-    flip_mask = flipped > 0
-    inter = (orig_mask & flip_mask).sum()
-    return float(2 * inter) / float(orig_mask.sum() + flip_mask.sum() + 1e-12)
+def _landmark_ids(lut: pd.DataFrame, column: str, value: str) -> np.ndarray:
+    ids = lut.loc[lut[column] == value, "annotation25_id"].dropna().astype(np.int64)
+    return np.unique(ids[ids > 0].to_numpy())
 
 
-def _iou_with_flip(vol: np.ndarray, axis: int) -> float:
-    """IoU (Jaccard) of the brain mask between *vol* and its flip along *axis*."""
-    flipped = np.flip(vol, axis=axis)
-    orig_mask = vol > 0
-    flip_mask = flipped > 0
-    inter = (orig_mask & flip_mask).sum()
-    union = (orig_mask | flip_mask).sum()
-    return float(inter) / float(union + 1e-12)
+def _centroid(ann: np.ndarray, ids: np.ndarray) -> tuple[float, float, float, int]:
+    idx = np.argwhere(np.isin(ann, ids))
+    c = idx.mean(axis=0)
+    return float(c[0]), float(c[1]), float(c[2]), int(len(idx))
 
 
-def run_axis_symmetry_audit() -> dict:
-    """Run the axis symmetry audit and return structured results."""
-    print("=== Axis Symmetry Audit ===")
-    print("Loading 50um annotation volume ...")
-    annotation = load_annotation_50um()
-    print(f"  shape: {annotation.shape}, dtype: {annotation.dtype}")
-    print(f"  nonzero voxels: {(annotation > 0).sum():,}")
-    print(f"  unique labels: {len(np.unique(annotation)):,}")
-
-    axis_names = ["i (dim 0, maps from z_ccf)", "j (dim 1, maps from y_ccf)", "k (dim 2, maps from x_ccf)"]
-    results = {"shape": list(annotation.shape), "axes": []}
-
-    for ax in range(3):
-        label_dice = _dice_with_flip(annotation, axis=ax)
-        mask_dice = _mask_dice_with_flip(annotation, axis=ax)
-        iou = _iou_with_flip(annotation, axis=ax)
-        print(f"  axis {ax} ({axis_names[ax]}):  label Dice={label_dice:.4f}  "
-              f"mask Dice={mask_dice:.4f}  mask IoU={iou:.4f}")
-        results["axes"].append({
-            "axis_index": ax,
-            "axis_label": axis_names[ax],
-            "dice_symmetry": round(label_dice, 6),
-            "label_dice_symmetry": round(label_dice, 6),
-            "mask_dice_symmetry": round(mask_dice, 6),
-            "iou_symmetry": round(iou, 6),
-        })
-
-    best_ax = max(results["axes"], key=lambda d: d["dice_symmetry"])
-    results["lr_axis_index"] = best_ax["axis_index"]
-    results["lr_axis_label"] = best_ax["axis_label"]
-    print(f"\n  -> Best symmetry axis (L-R): axis {best_ax['axis_index']} "
-          f"({best_ax['axis_label']}), label Dice={best_ax['dice_symmetry']:.4f}")
-
-    del annotation
-    return results
+def _dice(a: np.ndarray, b: np.ndarray) -> float:
+    return float(2 * np.logical_and(a, b).sum() / (a.sum() + b.sum()))
 
 
-def run_ap_section_audit() -> dict:
-    """Determine which CCF coordinate is the sectioning (AP) axis from within-section spread.
+def audit_atlas(audit: Audit, ann: np.ndarray, lut: pd.DataFrame) -> None:
+    print("=== Atlas grid ===")
+    audit.check("grid_shape_dtype", ann.shape == SHAPE_50UM and ann.dtype == np.uint32,
+                shape=list(ann.shape), dtype=str(ann.dtype), expected=list(SHAPE_50UM),
+                max_id=int(ann.max()))
 
-    Logic: within a single physical brain_section_label, cells are confined to
-    one ~250 um coronal slab in AP, but span the entire brain (~10 mm) in LR
-    and DV. So the AP axis is the one with the *smallest* within-section
-    standard deviation, averaged across sections.
+    dice = [_label_dice_with_flip(ann, ax) for ax in range(3)]
+    audit.check("lr_is_axis0", int(np.argmax(dice)) == 0,
+                flip_label_dice=[round(d, 4) for d in dice],
+                handedness="index 0 = left (CCFv3 convention, not verifiable by symmetry)")
 
-    Falls back to a global coefficient-of-variation heuristic if
-    brain_section_label is unavailable (e.g. on a coords subset).
-    """
-    import pandas as pd  # local import; only needed here
-    from modeling.shared.config import CCF_CSV
+    mob = _centroid(ann, _landmark_ids(lut, "abc_structure", "MOB"))
+    cb = _centroid(ann, _landmark_ids(lut, "abc_division", "CB"))
+    audit.check("ap_anterior_to_posterior", mob[2] < cb[2],
+                mob_ap=round(mob[2], 1), cb_ap=round(cb[2], 1), n_vox=[mob[3], cb[3]])
 
-    print("\n=== AP Section Audit ===")
-    print("Loading MERFISH CCF coordinates (with brain_section_label) ...")
-    # Load with section label so we can compute within-section spread.
-    try:
-        ccf_df = pd.read_csv(
-            CCF_CSV,
-            usecols=["x_ccf", "y_ccf", "z_ccf", "brain_section_label"],
-            dtype={"brain_section_label": str},
-        )
-        have_sections = True
-    except (KeyError, ValueError):
-        # Fall back to the standard loader without section labels.
-        ccf_df = load_ccf_coordinates()
-        have_sections = False
-    n_cells = len(ccf_df)
-    print(f"  loaded {n_cells:,} cells  (brain_section_label available: {have_sections})")
+    ctx = _centroid(ann, _landmark_ids(lut, "abc_division", "Isocortex"))
+    hy = _centroid(ann, _landmark_ids(lut, "abc_division", "HY"))
+    audit.check("dv_dorsal_to_ventral", ctx[1] < hy[1],
+                isocortex_dv=round(ctx[1], 1), hy_dv=round(hy[1], 1), n_vox=[ctx[3], hy[3]])
 
-    results: dict = {"n_cells": n_cells, "have_section_labels": have_sections, "per_axis": {}}
-
-    if have_sections:
-        # Within-section std per axis, averaged over sections weighted by cell count.
-        # The sectioning axis has tiny within-section spread (~250 um = ~5 bins at
-        # 50 um) while continuous axes span the full brain in every section.
-        for col in ("x_ccf", "y_ccf", "z_ccf"):
-            grouped = ccf_df.groupby("brain_section_label")[col]
-            section_stds = grouped.std(ddof=0)
-            section_counts = grouped.size()
-            # Cell-count-weighted mean of within-section std (mm).
-            within_std_mm = float((section_stds * section_counts).sum() / section_counts.sum())
-            # Range of section means: small for continuous axes, large for AP.
-            section_means = grouped.mean()
-            mean_range_mm = float(section_means.max() - section_means.min())
-            results["per_axis"][col] = {
-                "within_section_std_mm": round(within_std_mm, 3),
-                "section_mean_range_mm": round(mean_range_mm, 3),
-                "n_sections": int(section_counts.size),
-            }
-            print(f"  {col}: within-section std = {within_std_mm:.3f} mm, "
-                  f"range of per-section means = {mean_range_mm:.3f} mm")
-
-        # Smallest within-section std wins (AP confined to one slab per section).
-        ap_col = min(
-            results["per_axis"].keys(),
-            key=lambda c: results["per_axis"][c]["within_section_std_mm"],
-        )
-        results["determination_method"] = "within_section_std"
-    else:
-        # Fallback: per-bin density / CV (weaker signal at 50 um — sections smear
-        # across multiple bins so the CV difference is small, but it's still the
-        # best we can do without section labels).
-        for col in ("x_ccf", "y_ccf", "z_ccf"):
-            vals = ccf_df[col].to_numpy()
-            bins = np.floor(vals / VOXEL_50UM).astype(np.int32)
-            counts_per_bin = np.bincount(bins - bins.min())
-            mean_n = float(counts_per_bin.mean())
-            std_n = float(counts_per_bin.std())
-            cv = std_n / mean_n if mean_n > 0 else 0.0
-            results["per_axis"][col] = {
-                "n_unique_50um_bins": int(len(np.unique(bins))),
-                "cv": round(cv, 3),
-                "mean_cells_per_bin": round(mean_n, 1),
-            }
-            print(f"  {col}: CV={cv:.2f}, {len(np.unique(bins))} unique bins, "
-                  f"mean {mean_n:.0f} cells/bin (fallback heuristic)")
-        ap_col = max(
-            results["per_axis"].keys(), key=lambda c: results["per_axis"][c]["cv"]
-        )
-        results["determination_method"] = "bin_cv_fallback"
-
-    results["ap_axis_col"] = ap_col
-    results["x_ccf_is_ap"] = (ap_col == "x_ccf")
-    print(f"\n  -> AP / sectioning axis: {ap_col}  (method: {results['determination_method']})")
-    if results["x_ccf_is_ap"]:
-        print(f"  -> x_ccf is AP (matches repo convention)")
-    else:
-        print(f"  -> WARNING: AP axis is {ap_col!r}, not x_ccf. "
-              f"The repo convention (z_ccf,y_ccf,x_ccf) -> (i,j,k) assumes "
-              f"x_ccf is AP; check registration before trusting downstream code.")
-
-    return results
+    occ = np.where(np.any(ann > 0, axis=(1, 2)))[0]
+    mid = hemisphere_midline(np.moveaxis(ann > 0, 2, 0))   # the rule the hemisphere split uses
+    audit.check("midline", mid == SHAPE_50UM[0] // 2,
+                midline=mid, lr_occupied=[int(occ[0]), int(occ[-1])], expected=SHAPE_50UM[0] // 2)
 
 
-def run_full_audit() -> dict:
-    """Run both audits and return combined results."""
-    sym = run_axis_symmetry_audit()
-    ap = run_ap_section_audit()
-    return {"symmetry_audit": sym, "ap_section_audit": ap}
+def audit_cells(audit: Audit, ann: np.ndarray, lut: pd.DataFrame) -> None:
+    print("\n=== MERFISH cells ===")
+    cells = pd.read_csv(
+        CCF_CSV,
+        usecols=["cell_label", "x_ccf", "y_ccf", "z_ccf", "parcellation_index", "brain_section_label"],
+        dtype={"cell_label": str, "brain_section_label": str},
+    )
+
+    # Sectioning axis = smallest cell-weighted within-section std.
+    within = {}
+    for col in ("x_ccf", "y_ccf", "z_ccf"):
+        g = cells.groupby("brain_section_label")[col]
+        std, n = g.std(ddof=0), g.size()
+        within[col] = round(float((std * n).sum() / n.sum()), 3)
+    audit.check("ap_is_x_ccf", min(within, key=within.get) == "x_ccf", within_section_std_mm=within)
+
+    sample = cells.sample(n=min(CELL_SAMPLE, len(cells)), random_state=SEED)
+    _, ijk, in_brain = build_bin_assignments(sample, ann)
+    m = dict(zip(lut["parcellation_index"].astype(int), lut["annotation25_id"].fillna(0).astype(int)))
+    truth = sample["parcellation_index"].map(m).fillna(0).astype(np.int64).to_numpy()
+    both = in_brain & (truth > 0)
+    agree = float((ann[tuple(ijk[both].T)] == truth[both]).mean())
+    audit.check("cells_in_brain", float(in_brain.mean()) > MIN_IN_BRAIN,
+                frac=round(float(in_brain.mean()), 4), min=MIN_IN_BRAIN, n_sample=len(sample))
+    audit.check("cell_label_agreement", agree > MIN_LABEL_AGREEMENT,
+                frac=round(agree, 4), min=MIN_LABEL_AGREEMENT, n_compared=int(both.sum()))
+
+
+def audit_mri(audit: Audit) -> None:
+    print("\n=== Registered MRI ===")
+    missing = [c for c in MRI_CONTRASTS_NO_TEMPLATE if not mri_path(c).exists()]
+    if missing:
+        audit.pending("mri", f"missing {missing} in {REGISTRATION_DIR}; run `make register`")
+        return
+    mask = load_brain_mask_50um()
+    for name in MRI_CONTRASTS_NO_TEMPLATE:
+        vol = load_mri_contrast(name)    # asserts shape
+        audit.check(f"mri_{name}_finite", bool(np.isfinite(vol).all()), shape=list(vol.shape))
+    t2 = load_mri_contrast("T2") > 0
+    audit.check("mri_brain_dice", _dice(t2, mask) > MIN_MRI_DICE,
+                dice_T2_vs_annotation=round(_dice(t2, mask), 4), min=MIN_MRI_DICE)
+    qc_path = REGISTRATION_DIR / "qc_registration.json"
+    if not qc_path.exists():   # `make register` always writes it next to the MRI
+        audit.check("registration_label_agreement", False, missing=str(qc_path))
+        return
+    qc = json.loads(qc_path.read_text())
+    audit.check("registration_run", qc.get("grid") == GRID_TAG and qc.get("flip_ap") is True
+                and qc.get("fixed_res_um") == 25,
+                grid=qc.get("grid"), flip_ap=qc.get("flip_ap"), fixed_res_um=qc.get("fixed_res_um"))
+    agree = float(qc["annotation_in_p56_label_agreement"])
+    audit.check("registration_label_agreement", agree > MIN_LABEL_AGREEMENT,
+                frac=round(agree, 4), min=MIN_LABEL_AGREEMENT)
+
+
+def run_audit(include_cells: bool = True, include_mri: bool = True) -> Audit:
+    audit = Audit()
+    ann = load_annotation_50um()
+    lut = pd.read_csv(PARCELLATION_LUT)
+    audit_atlas(audit, ann, lut)
+    if include_cells:
+        audit_cells(audit, ann, lut)
+    if include_mri:
+        audit_mri(audit)
+    return audit
+
+
+def main() -> int:
+    audit = run_audit()
+    QC_DIR.mkdir(parents=True, exist_ok=True)
+    out = QC_DIR / "axis_audit.json"
+    out.write_text(json.dumps({"grid": GRID_TAG, "failed": audit.failed, "checks": audit.results}, indent=1))
+    print(f"\nwrote {out}")
+    if audit.failed:
+        print(f"AXIS AUDIT FAILED: {audit.failed}", file=sys.stderr)
+        return 1
+    print("Axis audit passed.")
+    return 0
 
 
 if __name__ == "__main__":
-    results = run_full_audit()
-
-    print("\n=== Summary ===")
-    lr = results["symmetry_audit"]
-    print(f"Left-Right axis: {lr['lr_axis_index']} ({lr['lr_axis_label']})")
-    print(f"AP axis (x_ccf): confirmed = {results['ap_section_audit']['x_ccf_is_ap']}")
-    print("Done.")
+    sys.exit(main())

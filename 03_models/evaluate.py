@@ -1,7 +1,7 @@
 """Aggregate the five locked members and persist the paper evaluation tables.
 
-Members are aligned in 3D by absolute CCF voxel id (recovered from each view's saved
-coords), averaged at the voxel intersection covered by ALL members, per fold, then
+Members are aligned in 3D by absolute CCF voxel id (recovered from each member's saved
+coronal coords), averaged at the voxel intersection covered by ALL members, per fold, then
 fold-averaged. Reported values describe the prediction artifacts currently in ``runs/``.
 
     PANEL=pilot20 python evaluate.py
@@ -29,13 +29,12 @@ def compute_metrics(t, p):
 
 
 def _keys(npz, gene, view):
-    """Map each saved (in-plane i, j, slice) coord to an absolute CCF voxel id."""
+    """Map each saved coronal (LR i, DV j, AP slice) coord to an absolute CCF voxel id."""
+    if view != "coronal":
+        raise ValueError(f"only coronal members are supported, got {view!r}")
     kidx = npz[f"kidx_{gene}"].astype(np.int64)
-    i = npz[f"i_{gene}"].astype(np.int64); j = npz[f"j_{gene}"].astype(np.int64)
-    sk = npz["test_slice_k"].astype(np.int64)[kidx]
-    if view == "coronal":   LR, DV, AP = i, j, sk
-    elif view == "axial":   LR, DV, AP = i, sk, j
-    else:                   LR, DV, AP = sk, i, j       # sagittal
+    LR = npz[f"i_{gene}"].astype(np.int64); DV = npz[f"j_{gene}"].astype(np.int64)
+    AP = npz["test_slice_k"].astype(np.int64)[kidx]
     return (LR * C.DV_N + DV) * C.AP_N + AP
 
 
@@ -77,7 +76,7 @@ def ensemble_rows(members):
             t, p = al[g]
             r, r2 = compute_metrics(t, p)
             metrics[g][fold] = {"n": int(len(t)), "r": r, "r2": r2}
-    selected = set(C._PILOT20)
+    selected = set(C.PANEL20)
     rows = []
     for g in C.GENES:
         left, right = metrics[g]["L2R"], metrics[g]["R2L"]

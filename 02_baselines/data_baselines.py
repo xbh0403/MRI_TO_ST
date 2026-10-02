@@ -15,25 +15,55 @@ Region labels (CCF annotation) are returned raw for the region-identity-mean bas
 """
 from dataclasses import dataclass
 from functools import lru_cache
+import h5py
 import numpy as np
 from scipy.ndimage import gaussian_gradient_magnitude, laplace, uniform_filter
 
 import config as C
-from data import load_mri, load_brain_mask, load_targets, _hemispheres
+from modeling.phase1.target_store import load_target_store_metadata
+from modeling.shared.data_io import load_all_mri, load_grid_asset
+from modeling.shared.hemisphere import build_hemisphere_region_masks, load_brain_mask_slices
 
-TEXTURE_SIGMA = 1.0            # locked paper baseline
-TEXTURE_NEIGHBORHOOD = 3
-ALPHA_GRID = np.logspace(-2, 6, 50)   # RidgeCV alpha grid, matches phase2
+ALPHA_GRID = np.logspace(-2, 6, 50)   # RidgeCV alpha grid (unchanged from the original baselines)
+
+
+# Volumes are held as (AP, LR, DV) slices (AP first) so voxel index tuples are (ap, lr, dv).
+def _slices(vol):
+    """(LR, DV, AP) grid volume -> (AP, LR, DV)."""
+    return np.moveaxis(vol, 2, 0)
+
+
+@lru_cache(maxsize=1)
+def load_mri():
+    """(AP, 6, LR, DV) float32 registered MRI contrasts."""
+    mri = load_all_mri()
+    return np.stack([_slices(mri[n].astype(np.float32)) for n in C.CONTRASTS], axis=1)
 
 
 @lru_cache(maxsize=1)
 def load_template():
-    return np.load(C.REPO / "data" / "template_50um.npy")        # (AP, LR, DV) float32
+    return _slices(load_grid_asset("template")).astype(np.float32)   # (AP, LR, DV)
 
 
 @lru_cache(maxsize=1)
 def load_annotation():
-    return np.load(C.REPO / "data" / "annotation_50um.npy")      # (AP, LR, DV) int labels
+    return _slices(load_grid_asset("annotation"))                      # (AP, LR, DV) uint32 ids
+
+
+@lru_cache(maxsize=1)
+def load_targets():
+    """(AP, G, LR, DV) mean_log_expr and valid mask; gene axis order == C.GENES.
+    Refuses a store that is not on C.GRID_TAG / C.SHAPE_50UM or has a different gene order."""
+    meta = load_target_store_metadata(C.TARGET_STORE)     # asserts schema, grid tag and shape
+    if meta["gene_names"] != list(C.GENES):
+        raise RuntimeError(f"{C.TARGET_STORE}: gene order {meta['gene_names']} != config.GENES")
+    with h5py.File(C.TARGET_STORE, "r") as f:
+        y = f["all_targets/mean_log_expr"][...]                # (G, LR, DV, AP)
+        v = f["all_targets/valid_masks"][...]
+    expected = (len(C.GENES), *C.SHAPE_50UM)
+    if y.shape != expected or v.shape != expected:
+        raise RuntimeError(f"{C.TARGET_STORE}: targets {y.shape}/{v.shape} != {expected} ({C.GRID_TAG})")
+    return np.moveaxis(y, -1, 0).astype(np.float32), np.moveaxis(v, -1, 0).astype(bool)
 
 
 @lru_cache(maxsize=1)
@@ -43,10 +73,10 @@ def _texture_volumes():
     cols = []
     for c in range(mri.shape[1]):
         vol = mri[:, c].astype(np.float64)                      # (AP, LR, DV)
-        cols.append(gaussian_gradient_magnitude(vol, sigma=TEXTURE_SIGMA))
+        cols.append(gaussian_gradient_magnitude(vol, sigma=C.TEXTURE_SIGMA))
         cols.append(laplace(vol))
-        msq = uniform_filter(vol ** 2, size=TEXTURE_NEIGHBORHOOD)
-        sqm = uniform_filter(vol, size=TEXTURE_NEIGHBORHOOD) ** 2
+        msq = uniform_filter(vol ** 2, size=C.TEXTURE_NEIGHBORHOOD)
+        sqm = uniform_filter(vol, size=C.TEXTURE_NEIGHBORHOOD) ** 2
         cols.append(np.sqrt(np.clip(msq - sqm, 0.0, None)))
     return np.stack([c.astype(np.float32) for c in cols], axis=1)   # (AP, 18, LR, DV)
 
@@ -61,9 +91,8 @@ class FoldVox:
 
 def fold(side):
     """side 'left' -> L2R (train left, test right); 'right' -> R2L."""
-    brain = load_brain_mask()
     y, valid = load_targets()
-    left, right = _hemispheres(brain)                           # (AP, LR, DV)
+    left, right, _ = build_hemisphere_region_masks(load_brain_mask_slices())   # (AP, LR, DV)
     tr_hemi, te_hemi, fid = (left, right, "L2R") if side == "left" else (right, left, "R2L")
     vmask = np.asarray(valid[:, 0])                             # identical across genes
     return FoldVox(fid, np.where(vmask & tr_hemi), np.where(vmask & te_hemi), y)

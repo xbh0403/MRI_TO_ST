@@ -2,22 +2,22 @@
 """Reproduce the paper's processed-log2, 50-um BrainSMASH association screen.
 
 This analysis is separate from model target construction. It averages the
-Allen processed log2 per-cell values in bins containing at least ten cells,
+Allen processed log2 per-cell values in native CCFv3 50-um voxels (shared
+build_bin_assignments, annotation > 0) containing at least ten cells,
 then tests each of 500 genes against six MRI channels. The archived run also
 included the anatomical Template as an auxiliary seventh channel; use
 --paper-only to omit it. Only within-channel FDR is interpreted in the paper.
 
 The default 500 x 1,000-surrogate run is computationally expensive. Start with
---preflight-only, which reconstructs the 37,710-bin endpoint and naive
-correlations without generating surrogates.
+--preflight-only, which reconstructs the binned endpoint and naive
+correlations without generating surrogates. Outputs default to
+data/artifacts/brainsmash/; the cached preflight (primary_preflight.json) records its grid.
 """
 from __future__ import annotations
 
 import argparse
 import json
-import math
 import os
-import zipfile
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
@@ -34,11 +34,15 @@ from brainsmash_corr import (
     generate_null_for_gene,
     pearson_against_contrasts,
 )
-from load_register import read_nii_gz
+from modeling.shared.data_io import (
+    build_bin_assignments,
+    load_annotation_50um,
+    load_ccf_coordinates,
+    load_mri_contrast,
+    load_template_50um,
+)
 
-
-CHUNK_ROWS = 50_000
-MRI_NAMES = ["T2", "ADC", "DWI", "FA", "A0", "MTR"]
+MRI_NAMES = C.MRI_CONTRASTS
 
 
 def read_strings(node):
@@ -56,35 +60,12 @@ def read_strings(node):
     raise ValueError(f"unsupported H5AD string encoding: {encoding!r}")
 
 
-def nearest_20_to_50(volume):
-    indices = [
-        np.clip(
-            np.floor(np.arange(C.SHAPE_50UM[a]) * C.VOXEL_50UM / C.VOXEL_20UM).astype(np.intp),
-            0, volume.shape[a] - 1,
-        )
-        for a in range(3)
-    ]
-    return volume[np.ix_(*indices)]
-
-
 def bin_assignments(min_cells):
-    annotation = nearest_20_to_50(
-        read_nii_gz(C.ANNOTATION_20UM).astype(np.uint16, copy=False)
-    )
-    coords = pd.read_csv(
-        C.CCF_CSV,
-        usecols=["cell_label", "x_ccf", "y_ccf", "z_ccf"],
-        dtype={"cell_label": str},
-    )
-    zyx = coords[["z_ccf", "y_ccf", "x_ccf"]].to_numpy(np.float32, copy=False)
-    ijk = np.floor(zyx / C.VOXEL_50UM).astype(np.int32)
-    shape = np.asarray(C.SHAPE_50UM)
-    inside = ((ijk >= 0) & (ijk < shape)).all(axis=1)
-    coords, ijk = coords.loc[inside].reset_index(drop=True), ijk[inside]
-    brain = annotation[ijk[:, 0], ijk[:, 1], ijk[:, 2]] > 0
-    coords, ijk = coords.loc[brain].reset_index(drop=True), ijk[brain]
+    coords = load_ccf_coordinates()
+    flat, _, in_brain = build_bin_assignments(coords, load_annotation_50um())
+    coords = coords.loc[in_brain].reset_index(drop=True)
 
-    linear = np.ravel_multi_index(ijk.T, C.SHAPE_50UM)
+    linear = flat[in_brain]
     unique, inverse, counts = np.unique(linear, return_inverse=True, return_counts=True)
     keep_bin = counts >= min_cells
     kept = unique[keep_bin]
@@ -124,8 +105,8 @@ def processed_cell_means(row_bin, bin_counts):
         sums = np.zeros((len(bin_counts), len(genes)), np.float32)
         indptr, indices, values = h["X/indptr"], h["X/indices"], h["X/data"]
         n_rows = len(row_bin)
-        for r0 in range(0, n_rows, CHUNK_ROWS):
-            r1 = min(n_rows, r0 + CHUNK_ROWS)
+        for r0 in range(0, n_rows, C.CHUNK_ROWS):
+            r1 = min(n_rows, r0 + C.CHUNK_ROWS)
             rb = row_bin[r0:r1]
             ip = indptr[r0:r1 + 1].astype(np.int64)
             start, stop = int(ip[0]), int(ip[-1])
@@ -140,7 +121,7 @@ def processed_cell_means(row_bin, bin_counts):
                 (target_bin[keep], mapped[keep]),
                 values[start:stop][keep].astype(np.float32, copy=False),
             )
-            if r1 == n_rows or (r1 // CHUNK_ROWS) % 10 == 0:
+            if r1 == n_rows or (r1 // C.CHUNK_ROWS) % 10 == 0:
                 print(f"expression rows: {r1:,}/{n_rows:,}", flush=True)
     expr = sums / np.maximum(bin_counts[:, None], 1)
     return expr.astype(np.float64), genes
@@ -149,12 +130,9 @@ def processed_cell_means(row_bin, bin_counts):
 def contrast_vectors(bin_ijk, include_template):
     result = {}
     if include_template:
-        template = nearest_20_to_50(read_nii_gz(C.TEMPLATE_20UM)).astype(np.float32)
-        result["Template"] = template[tuple(bin_ijk.T)].astype(np.float64)
-    with zipfile.ZipFile(C.MRI_ZIP) as archive:
-        for name in MRI_NAMES:
-            arr = read_nii_gz(archive.read(C.CONTRAST_ZIP[name]))
-            result[name] = arr[tuple(bin_ijk.T)].astype(np.float64)
+        result["Template"] = load_template_50um()[tuple(bin_ijk.T)].astype(np.float64)
+    for name in MRI_NAMES:
+        result[name] = load_mri_contrast(name)[tuple(bin_ijk.T)].astype(np.float64)
     return result
 
 
@@ -193,7 +171,8 @@ def build_preflight(out, min_cells, include_template, force):
     }
     if paths["metadata"].exists() and not force:
         metadata = json.loads(paths["metadata"].read_text())
-        requested = {"min_cells": min_cells, "include_template": include_template}
+        requested = {"grid": C.GRID_TAG, "min_cells": min_cells,
+                     "include_template": include_template}
         if any(metadata.get(k) != v for k, v in requested.items()):
             raise RuntimeError("cached preflight parameters differ; use --force-preflight")
         print(f"reusing preflight cache in {out}")
@@ -210,6 +189,7 @@ def build_preflight(out, min_cells, include_template, force):
     paths["genes"].write_text(json.dumps(genes, indent=2) + "\n")
     naive.to_csv(paths["naive"], index=False)
     metadata = {
+        "grid": C.GRID_TAG,
         **stats,
         "n_genes": len(genes),
         "n_bins": int(len(bin_counts)),
@@ -227,14 +207,15 @@ def build_distances(out, coords_path, knn, force):
     meta_path = out / "distance_metadata.json"
     if dist_path.exists() and index_path.exists() and meta_path.exists() and not force:
         meta = json.loads(meta_path.read_text())
-        if meta.get("knn") != knn:
-            raise RuntimeError("cached kNN value differs; use --force-distances")
+        if meta.get("knn") != knn or meta.get("grid") != C.GRID_TAG:
+            raise RuntimeError("cached kNN value or grid differs; use --force-distances")
         return dist_path, index_path
     coords = np.load(coords_path)
     distances, indices = build_knn_cache(coords, knn=knn)
     np.save(dist_path, distances)
     np.save(index_path, indices)
-    meta_path.write_text(json.dumps({"knn": knn, "n_bins": len(coords)}, indent=2) + "\n")
+    meta_path.write_text(json.dumps({"grid": C.GRID_TAG, "knn": knn, "n_bins": len(coords)},
+                                    indent=2) + "\n")
     return dist_path, index_path
 
 

@@ -2,14 +2,19 @@
 """Verify exact held-out lineage across the paper's evaluation artifacts."""
 from __future__ import annotations
 
+import argparse
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "shared"))
+from modeling.shared.config import load_target_genes  # noqa: E402
+
 EXPECTED = json.loads((ROOT / "expected_results.json").read_text())
-GENES = EXPECTED["pilot20_gene_order"]
+GENES = load_target_genes()
 SEEDS = range(5)
 FOLDS = ("L2R", "R2L")
 
@@ -101,9 +106,12 @@ def verify_shared_lineage() -> dict:
                     voxel_counts[fold].add(int(full[f"true_{gene}"].size))
                     shared_gene_comparisons += 1
 
-    expected_counts = {"L2R": {103_694}, "R2L": {131_621}}
-    if voxel_counts != expected_counts:
-        raise RuntimeError(f"unexpected shared-lineage voxel counts: {voxel_counts}")
+    if any(len(values) != 1 for values in voxel_counts.values()):
+        raise RuntimeError(f"held-out voxel counts differ across seeds/genes: {voxel_counts}")
+    frozen = EXPECTED.get("heldout_voxels") or {}
+    expected_counts = {fold: {frozen.get(fold)} for fold in FOLDS}
+    if EXPECTED.get("status") == "FROZEN" and voxel_counts != expected_counts:
+        raise RuntimeError(f"unexpected shared-lineage voxel counts: {voxel_counts} != {expected_counts}")
     return {
         "status": "PASS",
         "seeds": list(SEEDS),
@@ -119,6 +127,7 @@ def verify_shared_lineage() -> dict:
 
 
 def main() -> None:
+    argparse.ArgumentParser(description=__doc__.strip().splitlines()[0]).parse_args()
     result = verify_shared_lineage()
     print(json.dumps(result, indent=2, sort_keys=True))
     print("Shared model/baseline evaluation-lineage verification passed.")

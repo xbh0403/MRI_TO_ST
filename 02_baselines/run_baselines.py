@@ -10,14 +10,18 @@ Saves, for full reproducibility:
         metadata.json          config, alpha grid, gene set, voxel counts
         weights/{model}_{fid}.json   fitted params per gene (ridge coef/intercept/alpha +
                                      feature mean/std; region-mean lookups; global means)
-        preds/{fid}_idx.npy          (n_test, 3) test voxel coords (AP, LR, DV)
+        preds/{fid}_idx.npy          (n_test, 3) test voxel coords (AP, LR, DV) on the CCFv3
+                                     50 um grid (config.GRID_TAG)
         preds/{fid}_true.npz         per-gene held-out targets
         preds/{model}_{fid}.npz      per-gene held-out predictions
 
-    conda run -n cse291g python run_baselines.py
+    python run_baselines.py          (or `make baselines` from the repo root)
+
+Inputs: registered MRI (`make register`), grid assets (`make grid-assets`), the 20-gene
+target store (`make targets20`) and, for the ensemble reference row only, the pilot20
+evaluator table (`make evaluate20`, after train20).
 """
 import argparse, json, time
-from pathlib import Path
 import numpy as np
 import pandas as pd
 
@@ -44,9 +48,10 @@ DIAGNOSTIC_MODELS = [
 
 
 def ensemble_reference():
-    """Derive the displayed ensemble row from the frozen evaluator table."""
-    path = C.ROOT / "04_figures" / "paper_figures" / "source_data" / "selected_panel_fold_metrics.csv"
-    d = pd.read_csv(path)
+    """Derive the displayed ensemble row from the pilot20 evaluator table."""
+    if not C.ENSEMBLE_METRICS.is_file():
+        raise SystemExit(f"{C.ENSEMBLE_METRICS} missing: run `make train20 evaluate20` first")
+    d = pd.read_csv(C.ENSEMBLE_METRICS)
     return ("Five-member ensemble (2.5D U-Net)",
             float(d["fold_mean_r"].mean()), float(d["fold_mean_r2"].mean()))
 
@@ -144,11 +149,13 @@ def main():
         "aggregation": "per-gene r/R2 averaged over 2 folds, then mean/median over 20 genes",
         "genes": genes, "n_genes": len(genes), "folds": FOLDS,
         "alpha_grid": [float(a) for a in ALPHA_GRID],
-        "texture": {"sigma": 1.0, "neighborhood": 3, "n_features": 18},
+        "grid": C.GRID_TAG, "shape": list(C.SHAPE_50UM),
+        "texture": {"sigma": C.TEXTURE_SIGMA, "neighborhood": C.TEXTURE_NEIGHBORHOOD,
+                    "n_features": 3 * len(C.CONTRASTS)},
         "paper_primary_models": [m[0] for m in PAPER_MODELS],
         "diagnostic_models_included": bool(args.include_diagnostics),
         "ensemble_reference": {"name": ensemble_ref[0], "r": ensemble_ref[1], "R2": ensemble_ref[2],
-                               "source": "tracked frozen selected-panel evaluator table"},
+                               "source": str(C.ENSEMBLE_METRICS)},
         "elapsed_sec": time.time() - t0,
     }, indent=2))
 

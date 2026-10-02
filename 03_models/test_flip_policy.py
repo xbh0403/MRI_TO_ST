@@ -16,12 +16,11 @@ class _CountingIdentity(torch.nn.Module):
 
 
 class FlipPolicyTest(unittest.TestCase):
-    def test_lr_dimension_is_view_specific(self):
+    def test_lr_dimension_is_coronal_in_plane(self):
         self.assertEqual(lr_flip_dim("coronal"), -2)
-        self.assertEqual(lr_flip_dim("axial"), -2)
-        self.assertIsNone(lr_flip_dim("sagittal"))
-        with self.assertRaises(ValueError):
-            lr_flip_dim("unknown")
+        for view in ("axial", "sagittal", "unknown"):
+            with self.assertRaises(ValueError):
+                lr_flip_dim(view)
 
     def test_training_flip_uses_requested_dimension(self):
         x = torch.arange(12, dtype=torch.float32).reshape(1, 1, 3, 4)
@@ -32,7 +31,7 @@ class FlipPolicyTest(unittest.TestCase):
         self.assertTrue(torch.equal(ya, torch.flip(y, dims=[-2])))
         self.assertTrue(torch.equal(ma, torch.flip(mask, dims=[-2])))
 
-    def test_sagittal_training_flip_is_disabled(self):
+    def test_training_flip_disabled_without_flip_dim(self):
         x = torch.arange(12, dtype=torch.float32).reshape(1, 1, 3, 4)
         mask = torch.tensor([[[[1, 1, 0, 0], [1, 0, 0, 0], [1, 1, 1, 0]]]], dtype=torch.float32)
         y = (x + 20) * mask
@@ -40,13 +39,6 @@ class FlipPolicyTest(unittest.TestCase):
         self.assertTrue(torch.equal(xa, x))
         self.assertTrue(torch.equal(ya, y))
         self.assertTrue(torch.equal(ma, mask))
-
-    def test_sagittal_tta_uses_one_forward_pass(self):
-        model = _CountingIdentity()
-        x = torch.arange(12, dtype=torch.float32).reshape(1, 1, 3, 4)
-        pred = predict_with_lr_flip_tta(model, x, flip_dim=None)
-        self.assertTrue(torch.equal(pred, x))
-        self.assertEqual(model.calls, 1)
 
     def test_in_plane_lr_tta_uses_two_forward_passes(self):
         model = _CountingIdentity()

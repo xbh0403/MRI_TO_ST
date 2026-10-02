@@ -1,45 +1,40 @@
-"""Locked 5-member MRI-only model configuration."""
+"""Locked 5-member MRI-only model configuration (native CCFv3 50 um grid)."""
 import os
+import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent
 ROOT = REPO.parent
-LOCAL_DATA = ROOT / "data"
+sys.path.insert(0, str(ROOT / "shared"))
+from modeling.shared import config as SC  # noqa: E402  (grid, inputs, hemisphere buffer)
 
-# Data (reachable as siblings; override with env vars if relocated).
-MRI_ZIP      = Path(os.environ.get("MRI_ZIP", LOCAL_DATA / "external" / "mri" / "P56.zip"))
-BRAIN_MASK   = REPO / "data" / "brain_mask_50um.npy"     # bundled (annotation>0 at 50um)
-_TARGETS_DIR = LOCAL_DATA / "derived" / "targets"
-_RUNS_ROOT = LOCAL_DATA / "artifacts" / "model_runs"
+_TARGETS_DIR = SC.TARGETS_DIR
+_RUNS_ROOT = SC.DATA_ROOT / "artifacts" / "model_runs"
 # TARGET_STORE and RUNS are panel-dependent (see the PANEL block below).
 
-# Grid: 50 um, (LR, DV, AP).
-SHAPE = (256, 182, 360)
+# Grid: native CCFv3 50 um, (LR, DV, AP); every input and target asserts GRID_TAG.
+GRID_TAG = SC.GRID_TAG
+SHAPE = SC.SHAPE_50UM
 LR_N, DV_N, AP_N = SHAPE
 
-# Six MRI input contrasts (the model input) and their members inside P56.zip.
-CONTRASTS = ["T2", "ADC", "DWI", "FA", "A0", "MTR"]
-CONTRAST_ZIP = {
-    "T2":  "P56/P56_MRI-T2_50um.nii.gz",  "ADC": "P56/P56_MRI-adc_50um.nii.gz",
-    "DWI": "P56/P56_MRI-dwi_50um.nii.gz", "FA":  "P56/P56_MRI-fa_50um.nii.gz",
-    "A0":  "P56/Extras/P56_MRI-a0_50um.nii.gz", "MTR": "P56/Extras/P56_MRI-MTR_50um.nii.gz",
-}
+# Six registered MRI input contrasts (the model input), loaded via modeling.shared.data_io.
+CONTRASTS = list(SC.MRI_CONTRASTS_NO_TEMPLATE)
+
 
 # ---- Panel selection (target order in the store == evaluation panel order) ----
-# PANEL=pilot20 (default) -> the locked 20-gene model (top 20 by voxelwise MRI correlation).
+# PANEL=pilot20 (default) -> the locked 20-gene model (top 20 by voxelwise MRI correlation,
+#                  rank order, read from the tracked 01_exploration/panel20.txt).
 # PANEL=full500 -> all 500 non-blank MERFISH genes (needs target_store_full500.h5 +
-#                  data/genes_full500.json); writes to runs_full500/.
+#                  data/genes_full500.json); writes to data/artifacts/model_runs/full500/.
 PANEL = os.environ.get("PANEL", "pilot20")
-_PILOT20 = ["Gda", "Gpr88", "Bcl11b", "Ccn3", "Lmo3", "Pvalb", "Drd1", "Ptk2b", "Nptx2",
-            "A830036E02Rik", "Rasgrp1", "Cacng3", "Igfbp6", "Rgs4", "Lhx1", "Ccnd2",
-            "Agt", "Egr2", "Bcl11a", "Hs3st2"]
+PANEL20 = SC.load_target_genes()
 if PANEL == "full500":
     import json
     GENES = json.loads((REPO / "data" / "genes_full500.json").read_text())
     _DEFAULT_STORE = _TARGETS_DIR / "target_store_full500.h5"
     _DEFAULT_RUNS = _RUNS_ROOT / "full500"
 elif PANEL == "pilot20":
-    GENES = _PILOT20
+    GENES = PANEL20
     _DEFAULT_STORE = _TARGETS_DIR / "target_store.h5"
     _DEFAULT_RUNS = _RUNS_ROOT / "pilot20"
 else:
@@ -48,7 +43,7 @@ TARGET_STORE = Path(os.environ.get("TARGET_STORE", _DEFAULT_STORE))
 RUNS = Path(os.environ.get("RUNS_DIR", _DEFAULT_RUNS))
 
 # Leakage-free hemisphere-transfer split + inner validation block.
-HEMI_BUFFER = 5            # voxels excluded on each side of the midline
+HEMI_BUFFER = SC.HEMISPHERE_BUFFER_VOXELS   # 5 voxels excluded on each side of the midline
 VAL_FRACTION = 0.10        # inner validation fraction (of train slices)
 VAL_BUFFER_SLICES = 2
 
@@ -78,7 +73,7 @@ def ensemble_members():
     """(view, context, seed, tag) for the 5 locked members."""
     return [(VIEW, CONTEXT, s, tag(s)) for s in SEEDS]
 
-EXPECTED = {
-    "pilot20": {"mean_r": 0.610, "median_r": 0.624, "mean_R2": 0.279, "r_pos": 20, "R2_pos": 20},
-    "full500": {"mean_r": 0.239, "median_r": 0.231, "mean_R2": -0.001, "r_pos": 481, "R2_pos": 259},
-}[PANEL]
+# Frozen ensemble summaries for verify.py. PENDING RERUN on the CCFv3 grid: the previous
+# numbers came from MRI/targets on the misaligned DevCCF grid and are not comparable.
+# Fill in as {panel: {mean_r, median_r, mean_R2, r_pos, R2_pos}} only from a completed rerun.
+EXPECTED = None

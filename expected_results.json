@@ -1,94 +1,28 @@
 {
+  "status": "PENDING_RERUN",
+  "grid": "CCFv3_50um_LR_DV_AP_228x160x264",
+  "note": "All result values were reset for the CCFv3-grid rebuild (see REBUILD_SPEC.md). Fill them from the first complete rerun (make targets20 targets500 baselines train20 train500 evaluate20 evaluate500 association ablate-receptive-field ablate-single-gene source-data), then set status to FROZEN. While status is PENDING_RERUN, scripts/verify_results.py reports PENDING and exits 0. Do not copy numbers from the DevCCF-grid runs.",
   "metric_tolerance": 0.002,
-  "pilot20_results_status": "STALE: pilot20, pilot20_folds, calibration, baselines, baseline_advantage and seeds were computed with the former Nfix panel; pilot20_gene_order is the corrected Hs3st2 panel. Pending rerun; do not edit these numbers by hand.",
-  "pilot20_gene_order": [
-    "Gda", "Gpr88", "Bcl11b", "Ccn3", "Lmo3", "Pvalb", "Drd1", "Ptk2b",
-    "Nptx2", "A830036E02Rik", "Rasgrp1", "Cacng3", "Igfbp6", "Rgs4",
-    "Lhx1", "Ccnd2", "Agt", "Egr2", "Bcl11a", "Hs3st2"
-  ],
+  "target_lineage_note": "Input-derived facts measured on the CCFv3 grid by scripts/verify_data.py --scope raw (included = cell voxel in bounds and annotation > 0); valid_voxels_per_gene is pending the target-store rebuild.",
   "target_lineage": {
     "raw_cells": 4334174,
     "acquired_sections": 59,
     "coordinate_joined_cells": 3739961,
     "coordinate_joined_sections": 53,
-    "included_cells": 2707777,
-    "included_sections": 50,
-    "valid_voxels_per_gene": 253580,
-    "annotation_lr_label_dice": 0.8243931192560141,
-    "annotation_lr_mask_dice": 0.9892320296693778
+    "included_cells": 3649474,
+    "included_sections": 53,
+    "valid_voxels_per_gene": null,
+    "annotation_lr_label_dice": 0.8660853191348004,
+    "annotation_lr_mask_dice": 0.9909325295533148
   },
-  "pilot20": {
-    "n": 20,
-    "mean_r": 0.61034640057275,
-    "median_r": 0.6236508041965,
-    "r_positive": 20,
-    "mean_R2": 0.279145217396255,
-    "median_R2": 0.306251261605,
-    "R2_positive": 20
-  },
-  "pilot20_folds": {
-    "L2R": {
-      "mean_r": 0.6298209334241843,
-      "mean_R2": 0.3021021487206476,
-      "R2_positive": 20
-    },
-    "R2L": {
-      "mean_r": 0.590871867721155,
-      "mean_R2": 0.25618828607186794,
-      "R2_positive": 19,
-      "Igfbp6_R2": -0.0082340609492659
-    }
-  },
-  "calibration": {
-    "mean_R2_raw": 0.2791453,
-    "median_R2_raw": 0.3062515,
-    "R2_raw_positive": 20,
-    "mean_R2_calibrated": 0.24809175,
-    "median_R2_calibrated": 0.2755345,
-    "R2_calibrated_positive": 19,
-    "mean_r2_ceiling": 0.3779031,
-    "median_r2_ceiling": 0.389951
-  },
-  "full500": {
-    "n": 500,
-    "mean_r": 0.2390770026939366,
-    "median_r": 0.230955557564869,
-    "r_positive": 481,
-    "r_ge_0.30": 165,
-    "r_ge_0.40": 75,
-    "r_ge_0.50": 21,
-    "mean_R2": -0.00128391439075028,
-    "median_R2": 0.00337443729554205,
-    "R2_positive": 259
-  },
-  "baselines": {
-    "Global mean": {"r": 0.0, "R2": -0.0828, "R2_positive": 0},
-    "Pointwise ridge (6 contrasts)": {"r": 0.2278, "R2": -0.0403, "R2_positive": 8},
-    "Ridge + local texture features": {"r": 0.2860, "R2": -0.0176, "R2_positive": 12}
-  },
-  "baseline_advantage": {
-    "r_difference_vs_texture": 0.32435340057275,
-    "r_ratio_vs_texture": 2.134130557645642
-  },
-  "seeds": {
-    "n": 5,
-    "min_r": 0.5758,
-    "max_r": 0.6022,
-    "mean_r": 0.59054,
-    "ensemble_gain": 0.01980640057275
-  },
-  "brainsmash_mri6": {
-    "tests": 3000,
-    "bins": 37710,
-    "naive_within_positive": 2211,
-    "corrected_within_positive": 143,
-    "max_abs_r": 0.1613857541624795,
-    "triple_positive_genes": 24,
-    "corrected_by_contrast": {"A0": 52, "DWI": 51, "T2": 40, "ADC": 0, "FA": 0, "MTR": 0}
-  },
-  "selection_bias_top20": {
-    "biased": 0.5992,
-    "nested": 0.5751,
-    "inflation": 0.0240
-  }
+  "heldout_voxels": {"L2R": null, "R2L": null},
+  "pilot20": null,
+  "pilot20_folds": null,
+  "calibration": null,
+  "full500": null,
+  "baselines": null,
+  "baseline_advantage": null,
+  "seeds": null,
+  "brainsmash_mri6": null,
+  "selection_bias_top20": null
 }

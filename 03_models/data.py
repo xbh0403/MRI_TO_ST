@@ -1,38 +1,36 @@
-"""Data loading + leakage-free hemisphere-transfer fold construction.
+"""Data loading + leakage-free hemisphere-transfer fold construction (native CCFv3 50 um grid).
 
-Input  = 6 z-scored MRI contrasts as 2D slices (coronal / axial / sagittal), optional
-         +-N-slice 2.5D context stacked as channels. Zeroed outside the fold's hemisphere.
-Target = 20-gene support-aware smoothed `mean_log_expr`, loss/eval masked to valid voxels.
-Split  = train one hemisphere, predict the held-out other (folds L2R + R2L), 5-voxel buffer.
+Input  = 6 z-scored registered MRI contrasts as coronal 2D slices, +-N-slice 2.5D context
+         stacked as channels. Zeroed outside the fold's hemisphere.
+Target = support-aware smoothed `mean_log_expr`, loss/eval masked to valid voxels.
+Split  = train one hemisphere, predict the held-out other (folds L2R + R2L), 5-voxel buffer
+         around the brain-mask midline (modeling.shared.hemisphere, shared with the baselines).
 """
-import gzip, io, json, zipfile
+import json
 from dataclasses import dataclass
 from functools import lru_cache
 import numpy as np
-import nibabel as nib
 import h5py
 import config as C
+from modeling.shared.data_io import load_mri_contrast
+from modeling.shared.hemisphere import build_hemisphere_region_masks, load_brain_mask_slices
 
 
 # --------------------------------------------------------------------------- raw volumes
-def _read_nii_gz(b):
-    fh = nib.FileHolder(fileobj=io.BytesIO(gzip.decompress(b)))
-    img = nib.Nifti1Image.from_file_map({"image": fh, "header": fh})
-    return np.asarray(img.dataobj)
-
-
 @lru_cache(maxsize=1)
 def load_mri():
-    """(AP, 6, LR, DV) float32."""
-    with zipfile.ZipFile(C.MRI_ZIP) as z:
-        vols = [np.moveaxis(_read_nii_gz(z.read(C.CONTRAST_ZIP[n])).astype(np.float32), 2, 0)
-                for n in C.CONTRASTS]                          # each (LR,DV,AP) -> (AP,LR,DV)
+    """(AP, 6, LR, DV) float32 from the registered CCFv3 MRI (each (LR,DV,AP), shape-checked)."""
+    vols = [np.moveaxis(load_mri_contrast(n), 2, 0) for n in C.CONTRASTS]   # -> (AP,LR,DV)
     return np.stack(vols, axis=1).astype(np.float32)           # (AP, 6, LR, DV)
 
 
-@lru_cache(maxsize=1)
 def load_brain_mask():
-    return np.load(C.BRAIN_MASK)                               # (AP, LR, DV) bool
+    """(AP, LR, DV) bool brain mask (CCFv3 annotation > 0)."""
+    return load_brain_mask_slices()
+
+
+def _attr_str(value):
+    return value.decode() if isinstance(value, bytes) else str(value)
 
 
 def _target_cache_paths():
@@ -49,6 +47,12 @@ def _validate_target_store():
         )
     with h5py.File(C.TARGET_STORE, "r") as f:
         meta = f["meta"]
+        grid = _attr_str(meta.attrs.get("grid", ""))
+        if grid != C.GRID_TAG:
+            raise RuntimeError(
+                f"target store {C.TARGET_STORE} is on grid {grid!r}, expected {C.GRID_TAG!r}; "
+                "rebuild it with 'make targets20' or 'make targets500'"
+            )
         value = meta.attrs["gene_names"]
         if isinstance(value, bytes):
             value = value.decode()
@@ -84,6 +88,11 @@ def load_targets():
                 f"'PANEL={C.PANEL} python cache_targets.py --metadata-only'"
             )
         metadata = json.loads(metadata_path.read_text())
+        if metadata.get("grid") != C.GRID_TAG:
+            raise RuntimeError(
+                f"stale target cache {metadata_path}: grid {metadata.get('grid')!r} != "
+                f"{C.GRID_TAG!r}; rerun 'PANEL={C.PANEL} python cache_targets.py --force'"
+            )
         if metadata.get("genes") != list(C.GENES):
             raise RuntimeError("target-cache gene order does not match the selected PANEL")
         if metadata.get("target_store") != C.TARGET_STORE.name:
@@ -139,17 +148,6 @@ def _stack_context(x, n):
         [x[np.clip(np.arange(K) + o, 0, K - 1)] for o in range(-n, n + 1)], axis=1))
 
 
-def _hemispheres(brain, buf=C.HEMI_BUFFER):
-    """brain (K,H,W) -> (left, right) region masks & midline over the H axis (LR)."""
-    K, H, W = brain.shape
-    occ = np.where(brain.any(axis=(0, 2)))[0]
-    mid = (int(occ[0]) + int(occ[-1])) // 2
-    i = np.arange(H)[None, :, None]
-    left = np.broadcast_to(i <= mid - buf, (K, H, W)) & brain
-    right = np.broadcast_to(i >= mid + buf, (K, H, W)) & brain
-    return left, right
-
-
 def _val_block(train_k, frac=C.VAL_FRACTION, buf=C.VAL_BUFFER_SLICES):
     """Carve a contiguous validation block from the longest run of train slices (high end)."""
     o = sorted(set(int(k) for k in train_k))
@@ -181,61 +179,34 @@ class Fold:
 
 # --------------------------------------------------------------------------- fold builder
 def prepare_fold(train_side, view, context, target_indices=None):
-    """Build one hemisphere-transfer fold, optionally selecting target channels.
+    """Build one coronal hemisphere-transfer fold, optionally selecting target channels.
 
     ``target_indices`` is applied before fold arrays are materialized, allowing
     single-target experiments to use the full target store without copying all
     gene volumes into every worker process. The default preserves the original
     all-target behavior.
     """
+    if view != "coronal":
+        raise ValueError(f"only the coronal view is implemented, got {view!r}")
     x, brain, (y, valid) = load_mri(), load_brain_mask(), load_targets()
     if target_indices is not None:
         target_indices = np.asarray(target_indices, dtype=np.int64)
         y, valid = y[:, target_indices], valid[:, target_indices]
-    if view == "sagittal":
-        return _sagittal(train_side, x, brain, y, valid, context)
-    if view == "axial":                                        # slice axis DV; in-plane (LR, AP)
-        x = np.ascontiguousarray(np.transpose(x, (3, 1, 2, 0)))    # (AP,C,LR,DV)->(DV,C,LR,AP)
-        brain = np.ascontiguousarray(np.transpose(brain, (2, 1, 0)))
-        y = np.ascontiguousarray(np.transpose(y, (3, 1, 2, 0)))
-        valid = np.ascontiguousarray(np.transpose(valid, (3, 1, 2, 0)))
-    elif view != "coronal":
-        raise ValueError(view)
+    return _coronal(train_side, x, brain, y, valid, context)
+
+
+def _coronal(train_side, x, brain, y, valid, context):
+    """x (AP,C,LR,DV), brain (AP,LR,DV), y/valid (AP,G,LR,DV) -> Fold over coronal slices."""
     x = _stack_context(x, context)
-    left, right = _hemispheres(brain)
+    left, right, _ = build_hemisphere_region_masks(brain, C.HEMI_BUFFER)
     tr, te, fid = (left, right, "L2R") if train_side == "left" else (right, left, "R2L")
     tr_m, te_m = valid & tr[:, None], valid & te[:, None]
     eff_k, val_k = _val_block(_k_with_valid(tr_m))
     test_k = _k_with_valid(te_m)
     txr, ty, tm, tin = _select(x, y, tr_m, tr, eff_k)
     mean, std = _channel_stats(txr, tin)
-    return Fold(view, fid,
+    return Fold("coronal", fid,
                 _normalize(txr, tin, mean, std), ty, tm, tin,
                 *(_select(x, y, tr_m, tr, val_k, mean, std)[:3]),
                 *(_select(x, y, te_m, te, test_k, mean, std)[:3]),
-                test_k, eff_k)
-
-
-def _sagittal(train_side, x, brain, y, valid, context):
-    """Slice axis = LR (the hemisphere axis): the split is BY SLICE index; each (DV,AP)
-    plane is one hemisphere, input masked to brain."""
-    x = _stack_context(np.ascontiguousarray(np.transpose(x, (2, 1, 3, 0))), context)  # (LR,C,DV,AP)
-    b = np.ascontiguousarray(np.transpose(brain, (1, 2, 0)))                           # (LR,DV,AP)
-    y = np.ascontiguousarray(np.transpose(y, (2, 1, 3, 0)))
-    v = np.ascontiguousarray(np.transpose(valid, (2, 1, 3, 0)))
-    v = v & b[:, None]
-    occ = np.where(b.any(axis=(1, 2)))[0]
-    mid, buf = (int(occ[0]) + int(occ[-1])) // 2, C.HEMI_BUFFER
-    has = [k for k in range(b.shape[0]) if b[k].any() and v[k].any()]
-    if train_side == "left":
-        pool = [k for k in has if k <= mid - buf]; test_k = [k for k in has if k >= mid + buf]; fid = "L2R"
-    else:
-        pool = [k for k in has if k >= mid + buf]; test_k = [k for k in has if k <= mid - buf]; fid = "R2L"
-    eff_k, val_k = _val_block(pool)
-    txr, ty, tm, tin = _select(x, y, v, b, eff_k)
-    mean, std = _channel_stats(txr, tin)
-    return Fold("sagittal", fid,
-                _normalize(txr, tin, mean, std), ty, tm, tin,
-                *(_select(x, y, v, b, val_k, mean, std)[:3]),
-                *(_select(x, y, v, b, test_k, mean, std)[:3]),
                 test_k, eff_k)

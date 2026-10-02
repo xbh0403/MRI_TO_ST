@@ -49,12 +49,12 @@ def plot_raw_vs_smoothed(
 
     for col, k in enumerate(k_positions):
         # Coronal slice: axes (i=LR, j=DV), at fixed k (AP)
-        axes[0, col].imshow(raw[:, :, k].T, origin="lower", cmap="viridis",
+        axes[0, col].imshow(raw[:, :, k].T, origin="upper", cmap="viridis",
                             vmin=0, vmax=vmax, aspect="auto")
         axes[0, col].set_title(f"k={k}", fontsize=8)
         axes[0, col].axis("off")
 
-        axes[1, col].imshow(smoothed[:, :, k].T, origin="lower", cmap="viridis",
+        axes[1, col].imshow(smoothed[:, :, k].T, origin="upper", cmap="viridis",
                             vmin=0, vmax=vmax, aspect="auto")
         axes[1, col].axis("off")
 
@@ -106,7 +106,7 @@ def plot_fold_boundaries(
     k_min, k_max = get_ap_range(annotation)
     k_range = np.arange(k_min, k_max + 1)
     # Sum cells along LR and DV axes for each AP position
-    ap_density = n_total.sum(axis=(0, 1))  # shape (360,)
+    ap_density = n_total.sum(axis=(0, 1))  # shape (264,)
 
     fig, ax = plt.subplots(figsize=(14, 4))
     ax.plot(k_range, ap_density[k_range], color="black", linewidth=0.8, zorder=3)

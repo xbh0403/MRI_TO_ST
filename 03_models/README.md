@@ -2,28 +2,46 @@
 
 One depth-2 coronal GroupNorm U-Net configuration is trained under seeds 0--4.
 Inputs are six MRI contrasts over nine coronal slices; output is either the
-20-gene panel (top 20 by voxelwise MRI correlation) or all 500 non-Blank targeted genes. Reciprocal L2R and
-R2L hemisphere directions exclude five voxels around the midline.
+20-gene panel (`PANEL20`, read from the tracked `01_exploration/panel20.txt`: top 20
+by voxelwise MRI correlation, in rank order) or all 500 non-Blank targeted genes. Reciprocal L2R
+and R2L hemisphere directions exclude five voxels on each side of the brain-mask
+midline (`modeling.shared.hemisphere`, LR index 114 on CCFv3).
+
+## Grid and inputs
+
+Everything lives on the native Allen CCFv3 50 um grid, (LR, DV, AP) =
+(228, 160, 264), tag `CCFv3_50um_LR_DV_AP_228x160x264`; coronal slices are
+228x160 (LR x DV) and are indexed by AP (0 = anterior).
+
+- MRI: `data/derived/registration/P56_MRI-<C>_in_CCFv3_50um.nii.gz` (`make register`),
+  read with `modeling.shared.data_io.load_mri_contrast`.
+- Brain mask: CCFv3 annotation > 0 (`modeling.shared.hemisphere.load_brain_mask_slices`).
+- Targets: `data/derived/targets/target_store.h5` (`make targets20`) or
+  `target_store_full500.h5` (`make targets500`). data.py refuses a store whose
+  `meta.attrs["grid"]` or shape differs, and a `.npy` cache whose sidecar lacks
+  the same grid tag (rerun `cache_targets.py --force`).
 
 ## 20-gene model
 
     PANEL=pilot20 NGPU=4 bash run_all.sh
 
-Ensemble summaries for the former Nfix panel were mean r 0.610, median r 0.624
-and raw R² 0.279, with 20/20 genes positive. They are stale after the Nfix →
-Hs3st2 panel correction and pending a rerun. The runner evaluates, calibrates and then invokes a
-failing numerical gate.
+The runner evaluates, calibrates and then runs verify.py.
 
 ## Targeted 500-gene model
 
-Create or stage the large memory-mapped cache first:
+Create the large memory-mapped cache first:
 
     PANEL=full500 python cache_targets.py
     PANEL=full500 BATCH=8 NGPU=4 bash run_all.sh
 
-Expected summaries are mean r 0.239, median r 0.231, 481/500 r positive, mean
-raw R² -0.001 and 259/500 R² positive. Calibration is not reported for this
-scope analysis and is not run by run_all.sh.
+Calibration is not reported for this scope analysis and is not run by run_all.sh.
+
+## Expected results: pending rerun
+
+`EXPECTED` in config.py is `None`. Earlier summaries were computed from MRI and
+targets on the misaligned DevCCF grid and are not comparable; until values from
+a CCFv3 rerun are recorded, verify.py prints the observed summaries with
+`PENDING` and exits 0. With values recorded it exits nonzero on any miss.
 
 ## Outputs
 
@@ -33,29 +51,22 @@ Defaults are repo-local and gitignored:
     data/artifacts/model_runs/full500/
 
 Each seed directory holds both fold weights, test predictions, training-side
-predictions and metadata. evaluate.py verifies that saved truth agrees across
-members, aligns predictions by absolute CCF voxel ID, and writes:
+predictions and metadata (including the grid tag and input paths). evaluate.py
+verifies that saved truth agrees across members, aligns predictions by absolute
+CCF voxel ID, and writes:
 
 - ensemble_per_gene.csv with both fold metrics and fold means;
 - ensemble_summary.json with the paper aggregates.
 
 calibrate.py writes fold-level affine parameters and per-gene calibrated R².
-verify.py exits nonzero if aggregates or positive counts miss the declared
-tolerance.
 
 run_all.sh uses deterministic algorithms and CUBLAS_WORKSPACE_CONFIG, defaults
 to one GPU, tracks every background PID, and never evaluates after a failed
 training job.
 
-The frozen launch protocol and the limitation of the legacy per-run metadata
-are recorded in ``data/manifests/training_protocol.json``. New runs write the
-expanded metadata schema implemented in ``train.py``.
-
 ## Receptive-field ablation
 
-> **Stale — pending rerun.** The tracked receptive-field results under
-> data/artifacts/ablations/receptive_field_* were trained on the former 20-gene
-> panel with Nfix; the panel's slot 20 is now Hs3st2. Rerun before citing them.
+> **Pending rerun** on the CCFv3 grid; no results are tracked.
 
 This ablation asks a simple biological and modeling question: **how much
 surrounding in-plane MRI context is useful for predicting spatial gene
@@ -96,7 +107,7 @@ performance change came from the larger receptive field or the more complex
 network.
 
 Training first applies the paper's original augmentation to each complete
-256x182 MRI slice, aligned target, validity mask, and input-support mask. It
+228x160 MRI slice, aligned target, validity mask, and input-support mask. It
 then draws random crops at the chosen size. Performing augmentation before
 cropping preserves the original translation and elastic-deformation coordinate
 system. All nine MRI context slices, the target, and the mask are cropped at
@@ -174,23 +185,17 @@ primary test evaluation uses the same tiling and records every target-valid
 coordinate exactly once. Boundary regions beyond the image array are zero
 padded identically across conditions.
 
-To re-evaluate existing checkpoints using only the aligned center output of one
-crop per valid test coordinate (without retraining or replacing dense-tile
-results), run:
+`make ablate-receptive-field` then re-evaluates the same checkpoints using only the
+aligned center output of one crop per valid test coordinate (without retraining or
+replacing dense-tile results); to rerun only that step:
 
     python evaluate_receptive_field_centers.py
 
 Center-evaluation artifacts and their final ensemble table are written under
 ``data/artifacts/ablations/receptive_field_groupnorm_center_eval``.
 
-Plot center-only ensemble mean Pearson correlation against receptive-field
-size with:
-
-    python 04_figures/plot_receptive_field_ablation.py
-
-Use ``--evaluation dense`` for dense tiled evaluation or ``--evaluation both``
-to show both protocols. Use ``--x-unit mm`` to display physical width instead
-of voxels.
+Fig. 4 (`make figure4`, `04_figures/scripts/fig4_ablations.py`) plots the center-only
+ensemble mean Pearson correlation against receptive-field size.
 
 ## Single-gene versus multitask ablation
 

@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+GRID_TAG = "CCFv3_50um_LR_DV_AP_228x160x264"
 ART = ROOT / "data" / "artifacts"
 OUT = ROOT / "data" / "manifests" / "paper_artifacts.json"
 
@@ -58,6 +59,9 @@ def main():
     args = ap.parse_args()
     if args.verify:
         manifest = json.loads(OUT.read_text())
+        if manifest.get("status") != "FROZEN":
+            print(f"PENDING: {OUT} has status {manifest.get('status')!r}; run without --verify after the rerun")
+            return
         failures = []
         for item in manifest["files"]:
             path = ROOT / item["path"]
@@ -81,6 +85,8 @@ def main():
         print(f"hashed {rel}")
     payload = {
         "schema_version": 1,
+        "status": "FROZEN",
+        "grid": GRID_TAG,
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "description": "Local integrity manifest for weights, predictions, fitted baselines and full BrainSMASH output.",
         "public_archive": None,

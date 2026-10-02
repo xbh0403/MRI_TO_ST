@@ -2,8 +2,8 @@
 
 Simulates the cross-hemisphere domain shift (bias field, elastic deformation, noise,
 geometric jitter, LR flip) that closes the train->test generalization gap. Geometric
-ops act lockstep on (x, y, mask); photometric ops act on the input only. LR is an
-in-plane axis only for coronal and axial samples; sagittal LR is the slice axis.
+ops act lockstep on (x, y, mask); photometric ops act on the input only. Samples are
+coronal (LR, DV) slices, so LR is in-plane dimension -2.
 """
 import math
 import torch
@@ -41,19 +41,15 @@ def _prepare_input_support(x, input_support):
 
 
 def lr_flip_dim(view):
-    """Return the in-plane LR dimension, or None when LR is the slice axis."""
-    if view in {"coronal", "axial"}:
+    """Return the in-plane LR dimension of a coronal (LR, DV) sample."""
+    if view == "coronal":
         return -2
-    if view == "sagittal":
-        return None
-    raise ValueError(f"unknown view {view!r}")
+    raise ValueError(f"only the coronal view is supported, got {view!r}")
 
 
 def predict_with_lr_flip_tta(model, x, *, flip_dim):
-    """Apply LR-flip TTA only when LR is represented within each 2D sample."""
+    """Mean of the original and LR-flipped predictions."""
     pred = model(x)
-    if flip_dim is None:
-        return pred
     flipped = torch.flip(x, dims=[flip_dim])
     return 0.5 * (pred + torch.flip(model(flipped), dims=[flip_dim]))
 
@@ -92,7 +88,7 @@ def batch_augment(x, y, mask, cfg, *, flip_dim, input_support=None):
         y, target_support = _warp_supported(y, target_support, grid)
         input_support = _gs(input_support, grid, "bilinear")
 
-    # LR flip. Disabled for sagittal samples because LR is their slice axis.
+    # LR flip (flip_dim=None disables it).
     if flip_dim is not None and cfg.get("flip_p", 0) > 0:
         fb = (torch.rand(B, device=dev) < cfg["flip_p"]).view(B, 1, 1, 1)
         x = torch.where(fb, torch.flip(x, dims=[flip_dim]), x)

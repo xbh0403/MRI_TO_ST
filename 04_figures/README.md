@@ -1,35 +1,40 @@
-# Figure reproducibility
+# Manuscript figures
 
-paper_figures/source_data contains the compact numerical provenance for every
-reported quantitative claim:
+`scripts/` holds only the generators of the manuscript figures (Fig. 1-4 and
+Supplementary Figs. S1-S2) and their helpers. Outputs go to the gitignored
+`04_figures/generated/`:
 
-- selected_panel_fold_metrics.csv: direct 20-gene evaluator output;
-- full500_per_gene_metrics.csv: direct 500-gene evaluator output;
-- baselines.csv: null, MRI-only baseline and ensemble summaries;
-- seed_means.csv: the five individual members;
-- brainsmash files: six-MRI counts, associations and triple-positive genes.
+    make figures        # = figure1 source-data figure2 figure3 figure4 supplementary-figures
 
-make_source_data.py can refresh these from repo-local gitignored artifacts after
-new evaluation. It filters out Template and region diagnostics from primary
-paper summaries.
+| figure | panels | script(s) | inputs |
+|---|---|---|---|
+| Fig. 1 | A: six MRI contrasts (coronal, `--ap-mm 7.5`), MERFISH sections and CCFv3 overlay in 3D | `mri_single_panel.py`, `st_raw_sections.py`, `plot_3d_merfish_ccfv3_scatter.py` | registered MRI, CCFv3 annotation/template, MERFISH coordinates |
+| | B: hemisphere-transfer split | `fig_hemisphere_transfer.py` | CCFv3 annotation |
+| | C: U-Net schematic with 2.5D input / output insets | `fig_input_coronal_2p5d.py --inset`, `unet_architecture.py` | CCFv3 annotation |
+| Fig. 2 | A: measured vs predicted maps (top 4 panel genes by ensemble r) | `fig_prediction_maps.py --grid 2x2` | pilot20 predictions, `source_data/per_gene_metrics.csv` |
+| | B/C: per-gene r and raw R² by direction | `fig2_bc_pergene.py` | `source_data/selected_panel_fold_metrics.csv` |
+| Fig. 3 | A-C: 500-gene r / R² distributions, r vs R² | `fig3_panels.py` | `source_data/full500_per_gene_metrics.csv` |
+| Fig. 4 | A: receptive-field ablation; B-D: single-gene capacity control | `fig4_ablations.py` | `data/artifacts/ablations/`, `source_data/` |
+| Supp. S1, S2 (+ Tables S1, S2) | BrainSMASH association; calibration and seed averaging | `supplementary_figures.py` | `source_data/` |
 
-figures_v3/scripts contains the component generators used for the three main
-figures. All active paths are repo-relative. Generated outputs go to
-04_figures/generated and are ignored:
+`scripts/make_source_data.py` (`make source-data`) writes the compact tables in
+`source_data/` from the run artifacts under `data/artifacts/`; nothing is
+carried over from earlier runs, so `source_data/` is empty until the CCFv3-grid
+rerun exists. Fig. 1 needs only the inputs and grid assets.
 
-    make figures
+Orientation: all volumes are `(LR, DV, AP)` on the CCFv3 50 um grid with LR 0 =
+left, DV 0 = dorsal, AP 0 = anterior. Coronal images are drawn dorsal-up with
+the animal's left on the viewer's left; 3D panels state their axis mapping in
+the script docstring and label the triad arrows with anatomical directions.
+Slice positions are given in mm or as grid fractions, never as old-grid indices.
 
-Main Figure 2 panels B/C and all Figure 3 panels depend only on tracked CSVs.
-Figure 2 panel A additionally requires the staged selected-panel predictions.
-Figure 1 anatomical/MRI components require staged raw atlas and MRI inputs.
+All Fig. 1 3D panels share one anatomical frame (`figs2_common`: x anterior, y right, z dorsal);
+`voxels_mm` and `cells_mm` place grid voxels and MERFISH cells (the pipeline's in-brain cells from
+the shared `build_bin_assignments`) in that frame.
 
-The final manuscript composites are tracked as:
+Fig. 4D can draw the bilateral-mirror null as a reference line
+(`--mirror-json`); its generator is not part of this repository, so the line is
+omitted by default.
 
-    04_figures/figures_v3/figs/full_figs/fig1_2.png
-    04_figures/figures_v3/figs/full_figs/fig2_2.png
-    04_figures/figures_v3/figs/full_figs/fig3.png
-
-Their component generators are reproducible here, but the final graphic-design
-composition was performed from the component panels and is retained as the
-submitted visual artifact rather than claimed as a pixel-identical automated
-layout.
+The final manuscript composites are assembled by hand from these panels; they
+are not tracked here.

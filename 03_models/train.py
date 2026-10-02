@@ -11,6 +11,7 @@ import torch
 from torch.utils.data import DataLoader
 
 import config as C
+from modeling.shared import config as SC
 from data import prepare_fold
 from model import UNet2D
 from augment import batch_augment, lr_flip_dim, predict_with_lr_flip_tta, SliceDataset
@@ -30,15 +31,8 @@ def set_seed(seed):
         torch.backends.cudnn.allow_tf32 = False
 
 
-def _manifest_asset(asset_id):
-    path = C.ROOT / "data" / "manifests" / "paper_inputs.json"
-    if not path.is_file():
-        return None
-    assets = {x["id"]: x for x in json.loads(path.read_text())["assets"]}
-    asset = assets.get(asset_id)
-    if asset is None:
-        return None
-    return {k: asset.get(k) for k in ("id", "size_bytes", "sha256")}
+def _file_record(path):
+    return {"path": str(path), "size_bytes": path.stat().st_size if path.is_file() else None}
 
 
 def _git_commit():
@@ -184,17 +178,16 @@ def main():
         json.dumps(list(C.GENES), separators=(",", ":")).encode()
     ).hexdigest()
     metadata = {
-        "schema_version": 2,
+        "schema_version": 3,
         "panel": C.PANEL,
         "genes": list(C.GENES),
         "gene_order_sha256": genes_hash,
         "view": C.VIEW, "context": C.CONTEXT, "depth": C.DEPTH,
         "seed": a.seed, "mean_test_r": mean_r,
+        "grid": C.GRID_TAG,
         "inputs": {
-            "target_store": _manifest_asset(
-                "target_store_full500" if C.PANEL == "full500" else "target_store_selected20"
-            ),
-            "mri_archive": _manifest_asset("p56_mri_archive"),
+            "target_store": _file_record(C.TARGET_STORE),
+            "mri": {n: _file_record(SC.mri_path(n)) for n in C.CONTRASTS},
         },
         "model": {"base_channels": C.BASE_CHANNELS, "dropout": C.DROPOUT,
                   "input_channels": len(C.CONTRASTS) * (2 * C.CONTEXT + 1),

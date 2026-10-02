@@ -6,11 +6,6 @@ surrogate maps (brainsmash Sampled) that preserve the map's spatial structure wh
 randomizing long-range organization, correlate each against every MRI contrast, and read off
 a two-sided empirical p-value. BH-FDR (alpha=0.05) is applied in two scopes: across all
 gene x contrast tests, and within each contrast.
-
-Paper MRI-only result: naive within-contrast FDR flags 2,211/3,000 gene x contrast
-pairs; the corrected null collapses this to 0 (all-tests) / 143 (within-contrast).
-Surviving signal is confined to three structured contrasts (A0, DWI, T2), and the
-maximum MRI |r| across the 500-gene panel is 0.161.
 """
 import numpy as np
 import pandas as pd
@@ -19,7 +14,7 @@ from sklearn.neighbors import NearestNeighbors
 from statsmodels.stats.multitest import multipletests
 import config as C
 
-DEFAULT_KNN, DEFAULT_NS, DEFAULT_PV = C.SMASH_KNN, 500, 70        # sampled-variant BrainSMASH params
+DEFAULT_KNN, DEFAULT_NS, DEFAULT_PV = C.SMASH_KNN, C.SMASH_NS, C.SMASH_PV   # sampled-variant BrainSMASH params
 
 
 # --------------------------------------------------------------------------- correlation

@@ -1,134 +1,286 @@
 {
-  "schema_version": 1,
-  "manifest_date": "2026-07-18",
-  "description": "Frozen local inputs for the MRI-conditioned spatial-transcriptomics paper. Source redistribution terms must be confirmed before public release.",
+  "schema_version": 2,
+  "grid": "CCFv3_50um_LR_DV_AP_228x160x264",
+  "manifest_date": "2026-10-01",
+  "description": "Inputs of the CCFv3-grid pipeline. External assets are hashed; derived assets are hashed once built and are 'pending' until then (scripts/verify_data.py reports pending instead of failing). Source redistribution terms must be confirmed before public release.",
   "assets": [
     {
       "id": "p56_mri_archive",
       "path": "data/external/mri/P56.zip",
+      "kind": "external",
       "size_bytes": 406834574,
       "sha256": "ec5cd5da9747a11fb3e266bdbde9767dc90bf1b457f6c030ed9a06f122be886a",
-      "scopes": ["core", "raw"],
-      "source": "P56 Developmental Mouse Brain Common Coordinate Framework release",
-      "source_uri": "https://doi.org/10.6084/m9.figshare.26377171",
-      "role": "six MRI-derived model-input channels"
+      "scopes": [
+        "core",
+        "raw"
+      ],
+      "source": "P56 Developmental Mouse Brain Common Coordinate Framework (DevCCF) release",
+      "role": "registration input only: six P56 MRI contrasts on the DevCCF grid, read only by 00_registration",
+      "source_uri": "https://doi.org/10.6084/m9.figshare.26377171"
     },
     {
-      "id": "target_store_selected20",
-      "path": "data/derived/targets/target_store.h5",
-      "size_bytes": 210235110,
-      "sha256": "1f0f91c1c5ee8ce27831c43dd07afa009c82e06b74c226473741a3118b9cd69f",
-      "scopes": ["core"],
-      "source": "derived by shared/modeling/phase1/build_targets.py",
-      "role": "frozen 20-gene prediction target (voxelwise MRI-correlation top-20 panel with Hs3st2)"
+      "id": "ccfv3_annotation_25um",
+      "path": "data/external/ccfv3_native/annotation_25.nrrd",
+      "kind": "external",
+      "size_bytes": 4035363,
+      "sha256": "c620cbcc562183e4dcd40250d440130501781f74b41de35b1c1bdabace290c42",
+      "scopes": [
+        "core",
+        "raw"
+      ],
+      "source": "Allen Mouse Brain CCFv3 (2017) annotation, 25 um (`make fetch-ccfv3`)",
+      "role": "registration QC labels at the 25 um fixed resolution",
+      "source_uri": "https://download.alleninstitute.org/informatics-archive/current-release/mouse_ccf/annotation/ccf_2017/annotation_25.nrrd"
     },
     {
-      "id": "target_store_full500",
-      "path": "data/derived/targets/target_store_full500.h5",
-      "size_bytes": 2065833852,
-      "sha256": "a8201d6cd5ab8509ac3d4417f25786dac95a58bc6b26453de9323abe5029d640",
-      "scopes": ["core"],
-      "source": "derived by shared/modeling/phase1/build_targets.py --all-genes",
-      "role": "frozen targeted 500-gene prediction target"
+      "id": "ccfv3_template_25um",
+      "path": "data/external/ccfv3_native/average_template_25.nrrd",
+      "kind": "external",
+      "size_bytes": 32998960,
+      "sha256": "e4a2b483e842b4c8c1b5452d940ea59e14bc1ebaa38fe6a9c3bacac6db2a8f4b",
+      "scopes": [
+        "core",
+        "raw"
+      ],
+      "source": "Allen Mouse Brain CCFv3 average template, 25 um (`make fetch-ccfv3`)",
+      "role": "registration fixed image (FIXED_RES_UM=25)",
+      "source_uri": "https://download.alleninstitute.org/informatics-archive/current-release/mouse_ccf/average_template/average_template_25.nrrd"
     },
     {
-      "id": "baseline_brain_mask",
-      "path": "02_baselines/data/brain_mask_50um.npy",
-      "size_bytes": 16773248,
-      "sha256": "e8ce19764b8b7c22b7b8fb4aceb0679186694dfcc413e834be570da15cfeedfa",
-      "scopes": ["core"],
-      "source": "derived from majority-vote CCFv3 annotation",
-      "role": "evaluation support; not a prediction input"
+      "id": "ccfv3_annotation_50um",
+      "path": "data/external/ccfv3_native/annotation_50.nrrd",
+      "kind": "external",
+      "size_bytes": 880845,
+      "sha256": "84e7cecea1b03af16e923c3639602b8324929f833425ba03582bf56f962ea0d4",
+      "scopes": [
+        "core",
+        "raw"
+      ],
+      "source": "Allen Mouse Brain CCFv3 (2017) annotation, 50 um (`make fetch-ccfv3`)",
+      "role": "analysis-grid definition: brain mask (annotation > 0), midline, region labels",
+      "source_uri": "https://download.alleninstitute.org/informatics-archive/current-release/mouse_ccf/annotation/ccf_2017/annotation_50.nrrd"
     },
     {
-      "id": "model_brain_mask",
-      "path": "03_models/data/brain_mask_50um.npy",
-      "size_bytes": 16773248,
-      "sha256": "e8ce19764b8b7c22b7b8fb4aceb0679186694dfcc413e834be570da15cfeedfa",
-      "scopes": ["core"],
-      "source": "derived from majority-vote CCFv3 annotation",
-      "role": "training/evaluation support; not a prediction input"
-    },
-    {
-      "id": "bundled_annotation_50um",
-      "path": "02_baselines/data/annotation_50um.npy",
-      "size_bytes": 67092608,
-      "sha256": "4f07c4d2240a740f0bedb3b715ca9bfd885673c616b8a63ff5aa585b86fbeb63",
-      "scopes": ["core"],
-      "source": "majority-vote resampling of the CCFv3 annotation",
-      "role": "support/QC and optional non-paper diagnostic only"
-    },
-    {
-      "id": "bundled_template_50um",
-      "path": "02_baselines/data/template_50um.npy",
-      "size_bytes": 67092608,
-      "sha256": "8da7dbf30f8623d355ca9286016b24103f75e648d3a5b5fa44ce3c5ea038bafb",
-      "scopes": ["core"],
-      "source": "resampled CCFv3 anatomical template",
-      "role": "visualization/QC and optional non-paper diagnostic only"
+      "id": "ccfv3_template_50um",
+      "path": "data/external/ccfv3_native/average_template_50.nrrd",
+      "kind": "external",
+      "size_bytes": 5346363,
+      "sha256": "6114c341d526f9782ca93b314b3244bb0c4c6cea17045f432d4cda63339915aa",
+      "scopes": [
+        "core",
+        "raw"
+      ],
+      "source": "Allen Mouse Brain CCFv3 average template, 50 um (`make fetch-ccfv3`)",
+      "role": "registration output grid and visualization; not a prediction input",
+      "source_uri": "https://download.alleninstitute.org/informatics-archive/current-release/mouse_ccf/average_template/average_template_50.nrrd"
     },
     {
       "id": "merfish_raw_h5ad",
-      "path": "data/external/ccfv3/merfish/expression/C57BL6J-638850-raw.h5ad",
+      "path": "data/external/merfish/expression/C57BL6J-638850-raw.h5ad",
+      "kind": "external",
       "size_bytes": 7627589574,
       "sha256": "f412b0f53457af90b3c17ed786182624fb9b8c6922112a809653b7933f6de56f",
-      "scopes": ["raw"],
+      "scopes": [
+        "raw"
+      ],
       "source": "Allen Brain Cell Atlas specimen C57BL6J-638850; exact URL/release pending author confirmation",
-      "role": "raw-count input to prediction-target construction"
+      "role": "raw-count input to prediction-target construction and gene ranking"
     },
     {
       "id": "merfish_processed_log2_h5ad",
-      "path": "data/external/ccfv3/merfish/expression/C57BL6J-638850-log2-002.h5ad",
+      "path": "data/external/merfish/expression/C57BL6J-638850-log2-002.h5ad",
+      "kind": "external",
       "size_bytes": 7627589574,
       "sha256": "a3f1ec2a155ae7d7766f86f43d901e9b4ba4f4e1435f95f3843ad3a949b1b5a8",
-      "scopes": ["raw"],
+      "scopes": [
+        "raw"
+      ],
       "source": "Allen Brain Cell Atlas specimen C57BL6J-638850; exact URL/release pending author confirmation",
       "role": "processed-log2 input to the distinct BrainSMASH cell-mean endpoint"
     },
     {
       "id": "merfish_ccf_coordinate_join",
-      "path": "data/external/ccfv3/merfish/coords/abc_merfish_ccf_coordinates_joined.csv.gz",
+      "path": "data/external/merfish/coords/abc_merfish_ccf_coordinates_joined.csv.gz",
+      "kind": "external",
       "size_bytes": 120341761,
       "sha256": "78c3378f68d8d7b1555932a699bdce6bb0b81224b5c793279d8780b92ac5f7d1",
-      "scopes": ["raw"],
+      "scopes": [
+        "core",
+        "raw"
+      ],
       "source": "Allen Brain Cell Atlas CCF-coordinate join; exact URL/release pending author confirmation",
-      "role": "cell_label-to-CCF coordinate mapping"
+      "role": "cell_label -> native CCFv3 mm coordinates (binned with floor(mm / 0.05))"
     },
     {
-      "id": "ccfv3_template_20um",
-      "path": "data/external/ccfv3/mri/bridge/P56_CCFv3_20um.nii.gz",
-      "size_bytes": 182635951,
-      "sha256": "048e1d579b3cfb740685e0ffbb788c0337659770314e78625997a5846966af58",
-      "scopes": ["raw"],
-      "source": "Allen Mouse Brain CCFv3 anatomical template; exact URL/release pending author confirmation",
-      "role": "continuous anatomical QC bridge"
+      "id": "grid_annotation_50um",
+      "path": "data/derived/grid/annotation_50um.npy",
+      "kind": "derived",
+      "scopes": [
+        "core"
+      ],
+      "source": "scripts/build_grid_assets.py (`make grid-assets`) from the 50 um CCFv3 nrrd files",
+      "role": "CCFv3 50 um grid asset (CCFv3_50um_LR_DV_AP_228x160x264)",
+      "size_bytes": 38523008,
+      "sha256": "d25e3c63c0c7d717d3044c40b70b2a1a6d3009f96a5ab2f6506c505644b4eba9",
+      "status": "built"
     },
     {
-      "id": "ccfv3_annotation_20um",
-      "path": "data/external/ccfv3/mri/bridge/P56_CCFv3_Annotation_20um.nii.gz",
-      "size_bytes": 7594818,
-      "sha256": "f1a49b7808a77536ce75e9ccd99bfc231bde14530fc64931a3555eb7602b3227",
-      "scopes": ["raw"],
-      "source": "Allen Mouse Brain CCFv3 annotation; exact URL/release pending author confirmation",
-      "role": "categorical support/QC bridge"
+      "id": "grid_brain_mask_50um",
+      "path": "data/derived/grid/brain_mask_50um.npy",
+      "kind": "derived",
+      "scopes": [
+        "core"
+      ],
+      "source": "scripts/build_grid_assets.py (`make grid-assets`) from the 50 um CCFv3 nrrd files",
+      "role": "CCFv3 50 um grid asset (CCFv3_50um_LR_DV_AP_228x160x264)",
+      "size_bytes": 9630848,
+      "sha256": "ab7b6d5f7aef875df9ae64c39df64f1652d058f4af84471fee115d3547c44777",
+      "status": "built"
+    },
+    {
+      "id": "grid_template_50um",
+      "path": "data/derived/grid/template_50um.npy",
+      "kind": "derived",
+      "scopes": [
+        "core"
+      ],
+      "source": "scripts/build_grid_assets.py (`make grid-assets`) from the 50 um CCFv3 nrrd files",
+      "role": "CCFv3 50 um grid asset (CCFv3_50um_LR_DV_AP_228x160x264)",
+      "size_bytes": 38523008,
+      "sha256": "7cf4ce46a3afe7502ae146b6988b45057f5dbd868f8b53cfcda23d49a2b6d9ee",
+      "status": "built"
+    },
+    {
+      "id": "mri_T2_ccfv3_50um",
+      "path": "data/derived/registration/P56_MRI-T2_in_CCFv3_50um.nii.gz",
+      "kind": "derived",
+      "scopes": [
+        "core"
+      ],
+      "source": "00_registration/register_devccf_to_ccfv3.py (`make register`)",
+      "role": "model-input MRI contrast T2 resampled into CCFv3 50 um (228x160x264, LR/DV/AP)",
+      "size_bytes": null,
+      "sha256": null,
+      "status": "pending"
+    },
+    {
+      "id": "mri_ADC_ccfv3_50um",
+      "path": "data/derived/registration/P56_MRI-ADC_in_CCFv3_50um.nii.gz",
+      "kind": "derived",
+      "scopes": [
+        "core"
+      ],
+      "source": "00_registration/register_devccf_to_ccfv3.py (`make register`)",
+      "role": "model-input MRI contrast ADC resampled into CCFv3 50 um (228x160x264, LR/DV/AP)",
+      "size_bytes": null,
+      "sha256": null,
+      "status": "pending"
+    },
+    {
+      "id": "mri_DWI_ccfv3_50um",
+      "path": "data/derived/registration/P56_MRI-DWI_in_CCFv3_50um.nii.gz",
+      "kind": "derived",
+      "scopes": [
+        "core"
+      ],
+      "source": "00_registration/register_devccf_to_ccfv3.py (`make register`)",
+      "role": "model-input MRI contrast DWI resampled into CCFv3 50 um (228x160x264, LR/DV/AP)",
+      "size_bytes": null,
+      "sha256": null,
+      "status": "pending"
+    },
+    {
+      "id": "mri_FA_ccfv3_50um",
+      "path": "data/derived/registration/P56_MRI-FA_in_CCFv3_50um.nii.gz",
+      "kind": "derived",
+      "scopes": [
+        "core"
+      ],
+      "source": "00_registration/register_devccf_to_ccfv3.py (`make register`)",
+      "role": "model-input MRI contrast FA resampled into CCFv3 50 um (228x160x264, LR/DV/AP)",
+      "size_bytes": null,
+      "sha256": null,
+      "status": "pending"
+    },
+    {
+      "id": "mri_A0_ccfv3_50um",
+      "path": "data/derived/registration/P56_MRI-A0_in_CCFv3_50um.nii.gz",
+      "kind": "derived",
+      "scopes": [
+        "core"
+      ],
+      "source": "00_registration/register_devccf_to_ccfv3.py (`make register`)",
+      "role": "model-input MRI contrast A0 resampled into CCFv3 50 um (228x160x264, LR/DV/AP)",
+      "size_bytes": null,
+      "sha256": null,
+      "status": "pending"
+    },
+    {
+      "id": "mri_MTR_ccfv3_50um",
+      "path": "data/derived/registration/P56_MRI-MTR_in_CCFv3_50um.nii.gz",
+      "kind": "derived",
+      "scopes": [
+        "core"
+      ],
+      "source": "00_registration/register_devccf_to_ccfv3.py (`make register`)",
+      "role": "model-input MRI contrast MTR resampled into CCFv3 50 um (228x160x264, LR/DV/AP)",
+      "size_bytes": null,
+      "sha256": null,
+      "status": "pending"
+    },
+    {
+      "id": "target_store_selected20",
+      "path": "data/derived/targets/target_store.h5",
+      "kind": "derived",
+      "scopes": [
+        "core"
+      ],
+      "source": "shared/modeling/phase1/build_targets.py (`make targets20`)",
+      "role": "20-gene prediction target on the CCFv3 grid",
+      "size_bytes": null,
+      "sha256": null,
+      "status": "pending"
+    },
+    {
+      "id": "target_store_full500",
+      "path": "data/derived/targets/target_store_full500.h5",
+      "kind": "derived",
+      "scopes": [
+        "core"
+      ],
+      "source": "shared/modeling/phase1/build_targets.py --all-genes (`make targets500`)",
+      "role": "targeted 500-gene prediction target on the CCFv3 grid",
+      "size_bytes": null,
+      "sha256": null,
+      "status": "pending"
     },
     {
       "id": "full500_expression_cache",
       "path": "data/derived/targets/target_store_full500.ylog.npy",
-      "size_bytes": 33546240128,
+      "kind": "derived",
+      "scopes": [
+        "all"
+      ],
+      "source": "03_models/cache_targets.py (`make cache500`)",
+      "role": "memory-mapped 500-gene training cache",
+      "size_bytes": null,
       "sha256": null,
-      "scopes": ["all"],
-      "source": "regenerable from target_store_full500.h5 by 03_models/cache_targets.py",
-      "role": "memory-mapped 500-gene training cache; size/schema verified"
+      "status": "pending",
+      "hash_policy": "size/schema only (regenerable cache)"
     },
     {
       "id": "full500_validity_cache",
       "path": "data/derived/targets/target_store_full500.valid.npy",
-      "size_bytes": 8386560128,
+      "kind": "derived",
+      "scopes": [
+        "all"
+      ],
+      "source": "03_models/cache_targets.py (`make cache500`)",
+      "role": "memory-mapped 500-gene support cache",
+      "size_bytes": null,
       "sha256": null,
-      "scopes": ["all"],
-      "source": "regenerable from target_store_full500.h5 by 03_models/cache_targets.py",
-      "role": "memory-mapped 500-gene support cache; size/schema verified"
+      "status": "pending",
+      "hash_policy": "size/schema only (regenerable cache)"
     }
   ]
 }

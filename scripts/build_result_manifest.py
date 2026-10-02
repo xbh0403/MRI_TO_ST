@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Freeze hashes for compact numerical sources and final main composites."""
+"""Freeze hashes for the compact numerical sources behind the manuscript figures."""
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+GRID_TAG = "CCFv3_50um_LR_DV_AP_228x160x264"
 OUT = ROOT / "data/manifests/result_sources.json"
-SRC = ROOT / "04_figures/paper_figures/source_data"
+SRC = ROOT / "04_figures/source_data"
 FILES = [
     ROOT / "expected_results.json",
     ROOT / "data/manifests/training_protocol.json",
@@ -23,9 +25,6 @@ FILES = [
     SRC / "brainsmash_counts.csv",
     SRC / "brainsmash_absr.csv",
     SRC / "brainsmash_triple_genes.txt",
-    ROOT / "04_figures/figures_v3/figs/full_figs/fig1_2.png",
-    ROOT / "04_figures/figures_v3/figs/full_figs/fig2_2.png",
-    ROOT / "04_figures/figures_v3/figs/full_figs/fig3.png",
 ]
 
 
@@ -34,6 +33,7 @@ def sha256(path):
 
 
 def main():
+    argparse.ArgumentParser(description=__doc__.strip().splitlines()[0]).parse_args()
     rows = []
     for path in FILES:
         if not path.is_file():
@@ -42,8 +42,10 @@ def main():
                      "size_bytes": path.stat().st_size, "sha256": sha256(path)})
     payload = {
         "schema_version": 1,
+        "status": "FROZEN",
+        "grid": GRID_TAG,
         "created_utc": datetime.now(timezone.utc).isoformat(),
-        "description": "Compact numerical sources and frozen main-composite integrity manifest.",
+        "description": "Compact numerical sources integrity manifest.",
         "files": rows,
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)

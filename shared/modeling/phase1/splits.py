@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import json
-from dataclasses import dataclass, field
-from pathlib import Path
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -93,35 +91,3 @@ def build_blocked_folds(
         ))
 
     return folds
-
-
-# ---------------------------------------------------------------------------
-# Serialization
-# ---------------------------------------------------------------------------
-
-def save_fold_definitions(folds: list[FoldDefinition], path: Path) -> None:
-    """Save fold definitions to a JSON file."""
-    data = []
-    for f in folds:
-        data.append({
-            "fold_id": f.fold_id,
-            "train_k": sorted(f.train_k_set),
-            "test_k": sorted(f.test_k_set),
-            "buffer_k": sorted(f.buffer_k_set),
-        })
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2))
-
-
-def load_fold_definitions(path: Path) -> list[FoldDefinition]:
-    """Load fold definitions from a JSON file."""
-    data = json.loads(path.read_text())
-    return [
-        FoldDefinition(
-            fold_id=d["fold_id"],
-            train_k_set=set(d["train_k"]),
-            test_k_set=set(d["test_k"]),
-            buffer_k_set=set(d["buffer_k"]),
-        )
-        for d in data
-    ]

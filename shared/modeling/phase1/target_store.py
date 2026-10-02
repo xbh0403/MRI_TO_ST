@@ -15,6 +15,7 @@ from modeling.phase1.splits import FoldDefinition
 from modeling.phase1.target_builder import SufficientStatistics
 from modeling.shared.config import (
     EXPRESSION_PREPROCESSING,
+    GRID_TAG,
     H5AD,
     PROJECT,
     SHAPE_50UM,
@@ -24,7 +25,7 @@ from modeling.shared.config import (
 )
 
 
-STORE_SCHEMA_VERSION = 2
+STORE_SCHEMA_VERSION = 3   # v3: native CCFv3 grid, meta.attrs["grid"] = GRID_TAG
 
 
 def _expression_fingerprint(h5ad_path: Path) -> dict[str, object]:
@@ -82,10 +83,13 @@ def save_target_store(
     folds: list[FoldDefinition],
 ) -> None:
     """Persist the full Phase 1 target state to a single HDF5 file."""
+    if tuple(stats_all.n_total.shape) != SHAPE_50UM:
+        raise ValueError(f"stats shape {stats_all.n_total.shape} != {SHAPE_50UM} ({GRID_TAG})")
     path.parent.mkdir(parents=True, exist_ok=True)
     with h5py.File(path, "w") as handle:
         meta = handle.create_group("meta")
         meta.attrs["schema_version"] = STORE_SCHEMA_VERSION
+        meta.attrs["grid"] = GRID_TAG
         _json_attr_write(meta, "gene_names", list(stats_all.gene_names))
         _json_attr_write(meta, "shape", list(stats_all.n_total.shape))
         _json_attr_write(meta, "sigma", list(SMOOTH_SIGMA))
@@ -142,10 +146,6 @@ def _store_path_str(path: Path | None = None) -> str:
     return str((TARGET_STORE_H5 if path is None else path).resolve())
 
 
-def target_store_exists(path: Path | None = None) -> bool:
-    return Path(_store_path_str(path)).exists()
-
-
 @lru_cache(maxsize=1)
 def _load_store_metadata_cached(path_str: str) -> dict[str, object]:
     with h5py.File(path_str, "r") as handle:
@@ -158,10 +158,18 @@ def _load_store_metadata_cached(path_str: str) -> dict[str, object]:
                 f"Rebuild the store with `python -m modeling.phase1.build_targets` "
                 f"or pin to a compatible code revision."
             )
+        grid = str(meta.attrs.get("grid", ""))
+        shape = tuple(int(v) for v in _json_attr_read(meta, "shape"))
+        if grid != GRID_TAG or shape != SHAPE_50UM:
+            raise RuntimeError(
+                f"Target store at {path_str!r} is on grid {grid!r} shape {shape}, "
+                f"expected {GRID_TAG!r} {SHAPE_50UM}. Rebuild it."
+            )
         return {
             "schema_version": version,
+            "grid": grid,
             "gene_names": [str(g) for g in _json_attr_read(meta, "gene_names", [])],
-            "shape": tuple(int(v) for v in _json_attr_read(meta, "shape", list(SHAPE_50UM))),
+            "shape": shape,
             "sigma": tuple(float(v) for v in _json_attr_read(meta, "sigma", list(SMOOTH_SIGMA))),
             "support_threshold": float(meta.attrs["support_threshold"]),
             "expression_h5ad": str(meta.attrs["expression_h5ad"]),
@@ -225,9 +233,9 @@ def load_fold_definitions_from_store(path: Path | None = None) -> list[FoldDefin
 
 @lru_cache(maxsize=1)
 def _brain_mask_cached() -> np.ndarray:
-    from modeling.shared.data_io import load_annotation_50um
+    from modeling.shared.data_io import load_brain_mask_50um
 
-    return load_annotation_50um() > 0
+    return load_brain_mask_50um()
 
 
 def _subset_stats_by_k(stats: SufficientStatistics, k_set: set[int]) -> SufficientStatistics:
