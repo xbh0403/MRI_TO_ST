@@ -93,7 +93,11 @@ SMOOTH_SIGMA_AP: float = 0.5        # voxels (AP axis, through-section)
 SMOOTH_SIGMA: tuple[float, float, float] = (
     SMOOTH_SIGMA_INPLANE, SMOOTH_SIGMA_INPLANE, SMOOTH_SIGMA_AP,
 )
-SMOOTH_SUPPORT_THRESHOLD: float = 3.0
+# A voxel's target is valid where the Gaussian-smoothed cell count is >= 1. Raised to 3 the
+# targets are less noisy but only ~1/3 as many voxels qualify (git tag ccfv3-support3 keeps
+# that analysis); trained-at-3 models score r 0.72-0.75 on the [1, 3) band, so >= 1 keeps
+# far more of each MERFISH section at a modest cost in target noise.
+SMOOTH_SUPPORT_THRESHOLD: float = 1.0
 
 # Section-blocked CV splits
 N_FOLDS: int = 5

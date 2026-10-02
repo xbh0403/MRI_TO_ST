@@ -103,12 +103,6 @@ def ensemble_members():
     """(view, context, seed, tag) for the 5 locked members."""
     return [(VIEW, CONTEXT, s, tag(s)) for s in SEEDS]
 
-# Frozen five-member ensemble summaries for verify.py (CCFv3-grid rerun, frozen 2026-10-02;
-# copied programmatically from expected_results.json, which is computed from the artifacts).
-# Floats are compared within --tolerance (default 0.002), integers exactly.
-EXPECTED = {
-    "pilot20": {"mean_r": 0.7876793735950735, "median_r": 0.7834085252198966, "mean_R2": 0.6135199319221669,
-                "r_pos": 20, "R2_pos": 20},
-    "full500": {"mean_r": 0.44816628754784427, "median_r": 0.4514980085081469, "mean_R2": 0.1967631022357431,
-                "r_pos": 500, "R2_pos": 494},
-}
+# Frozen ensemble summaries for verify.py: PENDING RERUN with smoothed-support threshold >= 1
+# (the >= 3 values are in git tag ccfv3-support3). verify.py reports pending while None.
+EXPECTED = None

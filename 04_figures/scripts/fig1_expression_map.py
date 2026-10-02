@@ -12,7 +12,7 @@ Two face-on views of one section plane, at the same scale and with the crop of p
 * right - the pipeline target on the 50 um voxels the section plane passes through:
           target_store.h5 all_targets/mean_log_expr (cell-count-weighted, support-aware Gaussian smooth
           of log(1 + pooled counts / pooled total x 1e4); smoothing.smooth_all_targets), shown where
-          all_targets/valid_masks is true (smoothed cell count >= 3) inside the brain. Brain voxels
+          all_targets/valid_masks is true (smoothed cell count >= the store's support_threshold) inside the brain. Brain voxels
           without a valid target are light gray and everything outside the brain is white. For each
           (LR i, DV j) voxel column the AP voxel is k = floor(x(i, j) / 0.05), where
           x = a + b*y_ccf + c*z_ccf is the section's fitted plane (figs2_common.section_planes)

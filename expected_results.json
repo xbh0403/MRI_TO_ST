@@ -1,8 +1,8 @@
 {
-  "status": "FROZEN",
+  "status": "PENDING_RERUN",
   "grid": "CCFv3_50um_LR_DV_AP_228x160x264",
   "frozen_from": "CCFv3-grid rerun on branch ccfv3-rebuild; values computed programmatically from 04_figures/source_data (make source-data) and data/artifacts/ablations on 2026-10-02. Run code: pilot20 39c76a8, full500 + single-gene 55b87fc, leakage-free dd09669, BrainSMASH a85a388.",
-  "note": "Frozen CCFv3-grid results (see REBUILD_SPEC.md). scripts/verify_results.py, scripts/verify_data.py and scripts/verify_shared_lineage.py fail on any mismatch. Do not edit numbers by hand; regenerate from the artifacts.",
+  "note": "Pending rerun with smoothed-support threshold >= 1; values below are from the >= 3 analysis (git tag ccfv3-support3) and are not checked while pending.",
   "metric_tolerance": 0.002,
   "target_lineage_note": "Input-derived facts measured on the CCFv3 grid by scripts/verify_data.py --scope raw (included = cell voxel in bounds and annotation > 0); valid_voxels_per_gene from data/derived/targets/target_store.h5.",
   "target_lineage": {

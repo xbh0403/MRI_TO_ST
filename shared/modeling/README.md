@@ -14,7 +14,7 @@ Run with `PYTHONPATH=shared` from the repo root (the Makefile does this).
 - `phase0/`: `axis_audit.py` checks the grid (shape, LR/DV/AP direction from atlas landmarks,
   midline, MRI-vs-atlas brain Dice, cell-label agreement); exits non-zero on any violation.
 - `phase1/`: target building (raw counts -> per-bin pseudobulk -> normalize_total(1e4) -> log1p,
-  normalized-convolution smoothing sigma (1.5,1.5,0.5) voxels, support >= 3 cells), AP-blocked
+  normalized-convolution smoothing sigma (1.5,1.5,0.5) voxels, support >= 1 cell), AP-blocked
   folds, the HDF5 target store (records `grid`), QC plots.
 
 Tests: `make test-shared` (`python -m unittest discover -s shared -t shared -p 'test_*.py'`).
