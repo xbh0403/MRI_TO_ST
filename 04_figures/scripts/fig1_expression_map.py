@@ -381,7 +381,7 @@ def heading(fig, cax, gene, rest, gap_pt=1.0):
                                   pad=0.0, annotation_clip=False))
 
 
-def colour_bar(fig, rect_mm, norm, ticks, extend, gene, what):
+def colour_bar(fig, rect_mm, norm, ticks, extend, gene, what, unit=None):
     """Horizontal colour bar: heading '<gene> <what>' above it, the unit as its label below the ticks."""
     cax = mm_axes(fig, *rect_mm)
     cb = fig.colorbar(ScalarMappable(norm=norm, cmap=CMAP), cax=cax, orientation="horizontal",
@@ -390,7 +390,7 @@ def colour_bar(fig, rect_mm, norm, ticks, extend, gene, what):
     cb.outline.set_linewidth(LW_PT)
     cb.solids.set_rasterized(True)            # one gradient image: no seams between cells in PDF viewers
     cax.tick_params(labelsize=TICK_PT, width=LW_PT, length=2.0, pad=1.0)
-    cb.set_label(UNIT, fontsize=FONT_PT, labelpad=1.5)
+    cb.set_label(unit or UNIT, fontsize=FONT_PT, labelpad=1.5)
     heading(fig, cax, gene, what)
     return cb
 
@@ -424,6 +424,8 @@ def main():
     ap.add_argument("--width-mm", type=float, default=110.0, help="Printed width of the saved panel (mm).")
     ap.add_argument("--cell-size", type=float, default=0.25, help="Marker area of one cell (pt^2).")
     ap.add_argument("--dpi", type=int, default=600, help="PNG resolution and that of the rasterized layers.")
+    ap.add_argument("--stack", action="store_true",
+                    help="cells above voxels with one shared colour bar (narrow layout for a one-row Fig. 1)")
     a = ap.parse_args()
 
     # ---- grid, orientation, section plane
@@ -473,19 +475,28 @@ def main():
     print(f"colour scale 0-{vmax:g} (cells max {cell_v.max():.2f}, voxels on the plane "
           f"{yp[vp].min():.2f}-{yp[vp].max():.2f})")
 
-    # ---- layout (mm): two views of one size side by side, a colour-bar band below. In the band, from
-    # the bottom: the unit label, tick labels and ticks (`below`), the bar, then the heading (`above`).
     set_fonts()
     gap_x, bar_h, bar_w, bar_in = 3.0, 1.5, 30.0, 5.0
     below, above = 6.6, 3.3
     bar_y = below
     band = below + bar_h + above
     content_w = a.width_mm - 2 * SAVE_PAD_IN / MM
-    view_w = (content_w - gap_x) / 2.0
-    view_h = view_w * bp.shape[0] / bp.shape[1]
-    fig = plt.figure(figsize=(content_w * MM, (band + view_h) * MM))
-    ax_cell = mm_axes(fig, 0.0, band, view_w, view_h)
-    ax_vox = mm_axes(fig, view_w + gap_x, band, view_w, view_h)
+    if a.stack:
+        # ---- layout (mm): cells above voxels at full width, one colour bar below (same scale)
+        view_w = content_w
+        view_h = view_w * bp.shape[0] / bp.shape[1]
+        gap_y = 2.0
+        fig = plt.figure(figsize=(content_w * MM, (band + 2 * view_h + gap_y) * MM))
+        ax_vox = mm_axes(fig, 0.0, band, view_w, view_h)
+        ax_cell = mm_axes(fig, 0.0, band + view_h + gap_y, view_w, view_h)
+    else:
+        # ---- layout (mm): two views of one size side by side, a colour-bar band below. In the band, from
+        # the bottom: the unit label, tick labels and ticks (`below`), the bar, then the heading (`above`).
+        view_w = (content_w - gap_x) / 2.0
+        view_h = view_w * bp.shape[0] / bp.shape[1]
+        fig = plt.figure(figsize=(content_w * MM, (band + view_h) * MM))
+        ax_cell = mm_axes(fig, 0.0, band, view_w, view_h)
+        ax_vox = mm_axes(fig, view_w + gap_x, band, view_w, view_h)
 
     order = np.argsort(cell_v, kind="stable")                      # expressing cells drawn last (on top)
     ax_cell.scatter(sec["z_ccf"].to_numpy()[order], sec["y_ccf"].to_numpy()[order], c=cell_v[order],
@@ -500,15 +511,24 @@ def main():
         draw_outline(ax, bp, xs, ys)
         style_view(ax, extent)
 
-    colour_bar(fig, (bar_in, bar_y, bar_w, bar_h), norm, ticks, extend, a.gene, "per cell")
-    rx = view_w + gap_x + bar_in
-    colour_bar(fig, (rx, bar_y, bar_w, bar_h), norm, ticks, extend, a.gene, "per voxel, smoothed")
-    sw = mm_axes(fig, rx + bar_w + 3.0, bar_y, 2.5, bar_h)         # key for the gray voxels
+    if a.stack:
+        for ax, lab in ((ax_cell, "cells"), (ax_vox, "voxels")):
+            ax.text(0.0, 1.0, lab, transform=ax.transAxes, ha="left", va="top", fontsize=FONT_PT)
+        bw = min(bar_w, content_w - 14.0)
+        x_bar = (content_w - bw - 12.0) / 2
+        colour_bar(fig, (x_bar, bar_y, bw, bar_h), norm, ticks, extend, a.gene, "", unit="log expression")
+        key_x = x_bar + bw + 2.0
+    else:
+        colour_bar(fig, (bar_in, bar_y, bar_w, bar_h), norm, ticks, extend, a.gene, "per cell")
+        rx = view_w + gap_x + bar_in
+        colour_bar(fig, (rx, bar_y, bar_w, bar_h), norm, ticks, extend, a.gene, "per voxel, smoothed")
+        key_x = rx + bar_w + 3.0
+    sw = mm_axes(fig, key_x, bar_y, 2.5, bar_h)                    # key for the gray voxels
     sw.set_facecolor(NO_VALUE); sw.set_xticks([]); sw.set_yticks([])
-    for s in sw.spines.values():
-        s.set_linewidth(LW_PT)
+    for s_ in sw.spines.values():
+        s_.set_linewidth(LW_PT)
     fw, fh = fig.get_size_inches() / MM
-    fig.text((rx + bar_w + 3.0 + 2.5 + 1.0) / fw, (bar_y + bar_h / 2) / fh, "not used",
+    fig.text((key_x + 2.5 + 1.0) / fw, (bar_y + bar_h / 2) / fh, "not used",
              fontsize=FONT_PT, ha="left", va="center")
 
     # one bar serves both views (same scale); on the cells view its label falls in the empty band to the

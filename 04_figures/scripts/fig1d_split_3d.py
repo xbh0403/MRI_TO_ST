@@ -37,13 +37,13 @@ from modeling.shared.data_io import load_annotation_50um
 MM = 1 / 25.4
 FS = 7.0
 ROLES = [  # (key, colour, legend label); several roles share a colour and a label on purpose:
-           # blue = trained on, reds = tested (dark red = the main, independent test), grey = unused
+           # blue = trained on, yellows = tested (dark yellow = the main, independent test), grey = unused
     ("train", "#2166AC", "Train"),
     ("val", "#7FB2DC", "Validation"),
-    ("test_same", "#F2A3B3", "Test"),
-    ("test_mirror", "#F2A3B3", "Test"),
-    ("test_buffer", "#F2A3B3", "Test"),
-    ("test_indep", "#A50F15", "Main test"),
+    ("test_same", "#FCE59A", "Test"),
+    ("test_mirror", "#FCE59A", "Test"),
+    ("test_buffer", "#FCE59A", "Test"),
+    ("test_indep", "#E3A60B", "Main test"),
     ("unused", "#D4D4D4", "Unused"),
 ]
 KEY = {r[0]: i for i, r in enumerate(ROLES)}
@@ -112,7 +112,7 @@ def main():
     ap.add_argument("--n-points", type=int, default=400000)
     ap.add_argument("--size", type=float, default=1.0)
     ap.add_argument("--zoom", type=float, default=1.08)
-    ap.add_argument("--width-mm", type=float, default=66.0)
+    ap.add_argument("--width-mm", type=float, default=84.0)
     ap.add_argument("--dpi", type=int, default=600)
     a = ap.parse_args()
     print("font:", set_fonts())
@@ -156,7 +156,7 @@ def main():
         x2, y2, _ = proj3d.proj_transform(*p3, ax.get_proj())
         return fig.transFigure.inverted().transform(ax.transData.transform((x2, y2)))
     halves = [(xyz[:, 1] < split_y, "Seen hemisphere", ROLES[0][1]),
-              (xyz[:, 1] >= split_y, "Unseen hemisphere", ROLES[5][1])]
+              (xyz[:, 1] >= split_y, "Unseen hemisphere", "#9A6B00")]
     for sel, text, colr in halves:
         q = xyz[sel]
         sx = np.array([screen(p) for p in q[::200]])

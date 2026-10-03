@@ -8,9 +8,9 @@ Supplementary Figs. S1-S2) and their helpers. Outputs go to the gitignored
 
 | figure | panels | script(s) | inputs |
 |---|---|---|---|
-| Fig. 1 | a: six MRI contrasts (coronal, `--ap-mm 7.5`); b: MERFISH sections from the side; c: *Mog* per cell and per voxel | `mri_single_panel.py`, `st_raw_sections.py`, `fig1_expression_map.py` | registered MRI, CCFv3 annotation, MERFISH coordinates, target store |
-| | d: combined hemisphere x AP split in 3D (left-hemisphere fold: training, validation, test, unused) | `fig1d_split_3d.py` | CCFv3 annotation, slice lists of an aphemi run (metadata + saved training slices) |
-| | e: 2.5D U-Net | `fig_input_coronal_2p5d.py`, `unet_architecture.py` | registered MRI |
+| Fig. 1 | a: six MRI contrasts (3 x 2); b: *Mog* per cell above per voxel, one colour bar (`--stack`) | `mri_single_panel.py`, `fig1_expression_map.py` | registered MRI, CCFv3 annotation, MERFISH coordinates, target store |
+| | c: combined hemisphere x AP split in 3D (left-hemisphere fold: training, validation, test, unused) | `fig1d_split_3d.py` | CCFv3 annotation, slice lists of an aphemi run (metadata + saved training slices) |
+| | d: 2.5D U-Net | `fig_input_coronal_2p5d.py`, `unet_architecture.py` | registered MRI |
 | Fig. 2 | A: measured vs predicted maps (top 4 panel genes by ensemble r) | `fig_prediction_maps.py --grid 2x2` | pilot20 predictions, `source_data/per_gene_metrics.csv` |
 | | B/C: per-gene r and raw R² by direction | `fig2_bc_pergene.py` | `source_data/selected_panel_fold_metrics.csv` |
 | Fig. 3 | A-C: 500-gene r / R² distributions, r vs R² | `fig3_panels.py` | `source_data/full500_per_gene_metrics.csv` |
