@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
   "grid": "CCFv3_50um_LR_DV_AP_228x160x264",
-  "manifest_date": "2026-10-01",
-  "description": "Inputs of the CCFv3-grid pipeline. External assets are hashed; derived assets (grid assets, registered MRI, target stores) are hashed as built for the frozen CCFv3-grid rerun; the regenerable 500-gene training caches are checked by size/schema only. Source redistribution terms must be confirmed before public release.",
+  "manifest_date": "2026-10-02",
+  "description": "Inputs of the CCFv3-grid pipeline. External assets are hashed; derived assets (grid assets, registered MRI, target stores) are hashed as built for the frozen CCFv3-grid rerun (smoothed-support threshold >= 1); the regenerable 500-gene training caches are checked by size/schema only. Source redistribution terms must be confirmed before public release.",
   "assets": [
     {
       "id": "p56_mri_archive",
@@ -237,8 +237,8 @@
       ],
       "source": "shared/modeling/phase1/build_targets.py (`make targets20`)",
       "role": "20-gene prediction target on the CCFv3 grid",
-      "size_bytes": 275822361,
-      "sha256": "acb8b9455da94b867b6fc0db7e66db1398417eddc164ed2a7796f141a213d5ac",
+      "size_bytes": 474239167,
+      "sha256": "b067f7a60c6f8082de35b1ac6a61ae4ceb6f4258f395f97cee4e3c3b9731659e",
       "status": "built"
     },
     {
@@ -250,8 +250,8 @@
       ],
       "source": "shared/modeling/phase1/build_targets.py --all-genes (`make targets500`)",
       "role": "targeted 500-gene prediction target on the CCFv3 grid",
-      "size_bytes": 2590907267,
-      "sha256": "e3bf3aa32292435f93ad43c69be935e6017e9dd332ab8ab3910c4a366a3e06ed",
+      "size_bytes": 4265736976,
+      "sha256": "2823ce2bb4798b6d1b86e41ca94e14f0059ed9ef0275e8d95450c2ba1ad0bd2a",
       "status": "built"
     },
     {

@@ -30,49 +30,57 @@ left, DV index 0 = dorsal, AP index 0 = anterior) and resamples the MRI into it
 recipe, folds, baselines, BrainSMASH, metrics) are unchanged; only the grid and
 inputs changed. See `REBUILD_SPEC.md`.
 
-## Results (frozen CCFv3-grid rerun)
+## Results (frozen CCFv3-grid rerun, smoothed-support threshold >= 1)
 
 All numbers below are frozen in `expected_results.json` (status `FROZEN`), computed
 from the run artifacts and `04_figures/source_data/`; `make verify-results`,
 `03_models/verify.py`, `scripts/verify_data.py` and `scripts/verify_shared_lineage.py`
 fail on any miss (tolerance 0.002; counts exact). They supersede every number from the
-DevCCF-grid pipeline. Hemisphere transfer: models are trained on one hemisphere and
+DevCCF-grid pipeline. Targets are valid where the smoothed cell support is >= 1
+(`SMOOTH_SUPPORT_THRESHOLD`); the earlier >= 3 analysis is kept under git tag
+`ccfv3-support3`. Hemisphere transfer: models are trained on one hemisphere and
 scored on the other (L2R, R2L); per-gene metrics are averaged over the two directions,
-then over genes. Held-out voxels: 167,516 (L2R) and 165,060 (R2L).
+then over genes. Held-out voxels: 488,764 (L2R) and 483,774 (R2L).
 
 | Model (20-gene panel) | mean r | median r | mean R² | R² > 0 |
 |---|---|---|---|---|
-| Global mean (no input) | 0.000 | | -0.002 | 0/20 |
-| Pointwise ridge (6 contrasts) | 0.482 | | 0.236 | 20/20 |
-| Ridge + local texture features | 0.559 | | 0.317 | 20/20 |
-| 2.5D U-Net, 5-seed ensemble | 0.788 | 0.783 | 0.614 | 20/20 |
+| Global mean (no input) | 0.000 | | -0.001 | 0/20 |
+| Pointwise ridge (6 contrasts) | 0.449 | | 0.205 | 20/20 |
+| Ridge + local texture features | 0.518 | | 0.271 | 20/20 |
+| 2.5D U-Net, 5-seed ensemble | 0.802 | 0.805 | 0.642 | 20/20 |
 
-- 20-gene ensemble by direction: L2R r 0.785 / R² 0.614; R2L r 0.790 / R² 0.613.
-  Single seeds: r 0.739-0.784 (mean 0.760); ensembling adds 0.028.
-  Descriptive affine calibration: mean R² 0.614 raw, 0.619 calibrated (r² ceiling 0.623).
-- Targeted 500-gene ensemble (same recipe): mean r 0.448 (median 0.451), mean R² 0.197;
-  r > 0 for 500/500, R² > 0 for 494/500, r ≥ 0.5 for 189/500.
+- 20-gene ensemble by direction: L2R r 0.805 / R² 0.649; R2L r 0.799 / R² 0.634.
+  Single seeds: r 0.760-0.794 (mean 0.780); ensembling adds 0.021.
+  Descriptive affine calibration: mean R² 0.642 raw, 0.643 calibrated (r² ceiling 0.646).
+- Targeted 500-gene ensemble (same recipe): mean r 0.455 (median 0.447), mean R² 0.211;
+  r > 0 for 500/500, R² > 0 for 494/500, r ≥ 0.5 for 191/500.
 - Single-gene models (one U-Net per gene, same recipe). **These are seed 0 only**, so
   compare them with the seed-0 members of the joint models, not with the ensembles.
-  On all 500 genes: single-gene mean r 0.618 vs 500-gene seed 0 0.392
-  (single-gene better for 446/500 genes). On the 20 panel genes: single-gene 0.702
-  vs 20-gene seed 0 0.784 vs 500-gene seed 0 0.535.
+  On all 500 genes: single-gene mean r 0.649 vs 500-gene seed 0 0.440
+  (single-gene better for 476/500 genes). On the 20 panel genes: single-gene 0.785
+  vs 20-gene seed 0 0.787 vs 500-gene seed 0 0.615.
 - Receptive-field ablation (20 genes, 5-seed ensembles; centre-crop / dense-crop mean r):
-  0.40 mm 0.697 / 0.683; 0.70 mm 0.722 / 0.697; 1.20 mm 0.744 / 0.717; 2.20 mm 0.754 / 0.724; 4.20 mm 0.751 / 0.723; 6.20 mm 0.791 / 0.755.
+  0.40 mm 0.688 / 0.671; 0.70 mm 0.731 / 0.715; 1.20 mm 0.762 / 0.743; 2.20 mm 0.785 / 0.761; 4.20 mm 0.806 / 0.788; 6.20 mm 0.813 / 0.769.
   Cropped-input scores compare conditions and are not directly comparable to the full-slice model.
+  The 4.20 and 6.20 mm fields use dilated convolutions (dilation 2 and 3).
 - Panel selection. Re-selecting the panel on each fold's training hemisphere only
   (overlap with the locked panel 16/20 and 17/20) gives fold-averaged r
-  0.787 vs 0.788 for the locked panel. In the 500-gene ensemble the locked panel's
-  mean r (0.606) lies above all of 10,000 random 20-gene subsets (null mean 0.448).
+  0.814 vs 0.802 for the locked panel. In the 500-gene ensemble the locked panel's
+  mean r (0.630) lies above all of 10,000 random 20-gene subsets (null mean 0.455).
 - BrainSMASH association screen (processed-log2 cell means, 55,516 bins with ≥ 10 cells, 500 genes x 6 contrasts,
   1,000 surrogates per gene, BH-FDR 0.05 within contrast): 1,518 of 3,000 tests significant
   after spatial nulls (2,774 without them); per contrast T2 302, ADC 322, DWI 183, FA 276, A0 201, MTR 234.
+  This screen uses raw bins and does not depend on the smoothing threshold.
 
 Caveats:
 
 - The locked panel is ranked on both hemispheres, so its ranking sees each fold's
-  held-out hemisphere. The leakage-free re-selection above gives nearly the same
-  fold-averaged r (0.787 vs 0.788), so this has little effect on the 20-gene result.
+  held-out hemisphere. The leakage-free re-selection above gives a similar
+  fold-averaged r (0.814 vs 0.802), so this does not inflate the 20-gene result.
+- Bilateral-mirror baseline (`03_models/mirror_baseline.py`): predicting each held-out voxel
+  from the mirrored training-hemisphere target (nearest valid voxel within 3 voxels) gives
+  mean r 0.809 / R² 0.615 vs the U-Net's 0.802 on the same voxels. Hemisphere
+  transfer therefore cannot separate a tissue-contrast mapping from left-right symmetry.
 - A0 and MTR come from the DevCCF release's Extras; their construction is undocumented.
 - The MERFISH donor (C57BL6J-638850, one adult male) has no recorded age in the ABC metadata.
 - About 50 um residual misalignment remains between MRI white matter and CCFv3 fiber

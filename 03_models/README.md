@@ -45,8 +45,10 @@ and exit nonzero on any miss (floats within 0.002, counts exact).
 
 | panel | mean r | median r | mean R² | r > 0 | R² > 0 |
 |---|---|---|---|---|---|
-| pilot20 | 0.788 | 0.783 | 0.614 | 20/20 | 20/20 |
-| full500 | 0.448 | 0.451 | 0.197 | 500/500 | 494/500 |
+| pilot20 | 0.802 | 0.805 | 0.642 | 20/20 | 20/20 |
+| full500 | 0.455 | 0.447 | 0.211 | 500/500 | 494/500 |
+
+Frozen with smoothed-support threshold >= 1; the >= 3 values are in git tag `ccfv3-support3`.
 
 Earlier summaries came from MRI and targets on the misaligned DevCCF grid and
 are not comparable.
@@ -134,10 +136,10 @@ Outputs:
 The summary marks folds whose ensembles are not evaluated yet as pending.
 
 Frozen result: the fold panels share 16/20 (L2R) and 17/20 (R2L) genes with the
-locked panel. Mean r, leakage-free vs locked: L2R 0.792 vs 0.785; R2L
-0.782 vs 0.790 (fold average 0.787 vs 0.788). The control arm
-(locked panel through the single-fold path) gives 0.785 (L2R; members bitwise identical to
-the locked run) and 0.805 (R2L), which sizes the seed-path noise on that fold.
+locked panel. Mean r, leakage-free vs locked: L2R 0.814 vs 0.805; R2L
+0.815 vs 0.799 (fold average 0.814 vs 0.802). The control arm
+(locked panel through the single-fold path) gives 0.805 (L2R; members bitwise identical to
+the locked run) and 0.821 (R2L), which sizes the seed-path noise on that fold.
 
 ### Random 20-gene subsets
 
@@ -151,7 +153,7 @@ exits 2 and writes nothing while `full500/ensemble_per_gene.csv` is missing.
 `04_figures/source_data/panel_selection_*.csv` only once complete. The leakage-free
 summary and random-subset summary are hashed in `data/manifests/result_sources.json`
 and checked by `scripts/verify_results.py`. Frozen result: the locked panel's mean r
-in the 500-gene ensemble is 0.606, above all 10,000 random subsets (null mean 0.448).
+in the 500-gene ensemble is 0.630, above all 10,000 random subsets (null mean 0.455).
 
 ## Receptive-field ablation
 
@@ -160,12 +162,12 @@ sizes only, see below):
 
 | field (voxels) | dense-crop r | dense-crop R² | centre r | centre R² |
 |---:|---:|---:|---:|---:|
-| 8 | 0.683 | 0.460 | 0.697 | 0.480 |
-| 14 | 0.697 | 0.481 | 0.722 | 0.517 |
-| 24 | 0.717 | 0.505 | 0.744 | 0.548 |
-| 44 | 0.724 | 0.513 | 0.754 | 0.562 |
-| 84 | 0.723 | 0.506 | 0.751 | 0.536 |
-| 124 | 0.755 | 0.559 | 0.791 | 0.614 |
+| 8 | 0.671 | 0.358 | 0.688 | 0.382 |
+| 14 | 0.715 | 0.509 | 0.731 | 0.531 |
+| 24 | 0.743 | 0.550 | 0.762 | 0.580 |
+| 44 | 0.761 | 0.578 | 0.785 | 0.615 |
+| 84 | 0.788 | 0.619 | 0.806 | 0.648 |
+| 124 | 0.769 | 0.588 | 0.813 | 0.658 |
 
 This ablation asks a simple biological and modeling question: **how much
 surrounding in-plane MRI context is useful for predicting spatial gene
@@ -346,12 +348,12 @@ joint models, not with the five-seed ensembles):
 
 | genes | single-gene models | 500-gene model, seed 0 | 20-gene model, seed 0 |
 |---|---|---|---|
-| all 500 (mean r) | 0.618 | 0.392 | |
-| all 500 (mean R²) | 0.377 | 0.166 | |
-| 20 panel genes (mean r) | 0.702 | 0.535 | 0.784 |
+| all 500 (mean r) | 0.649 | 0.440 | |
+| all 500 (mean R²) | 0.431 | 0.214 | |
+| 20 panel genes (mean r) | 0.785 | 0.615 | 0.787 |
 
-Single-gene models beat the 500-gene seed-0 model on 446/500 genes; on the panel
-genes the 20-output joint model is best.
+Single-gene models beat the 500-gene seed-0 model on 476/500 genes; on the panel
+genes the single-gene models and the 20-output joint model are level.
 
 ## AP-block hold-out (opt-in)
 

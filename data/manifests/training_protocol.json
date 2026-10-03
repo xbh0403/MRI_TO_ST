@@ -3,7 +3,7 @@
   "status": "FROZEN",
   "artifact_manifest": {
     "path": "data/manifests/paper_artifacts.json",
-    "sha256": "1345b1f8e3038849a918613a3b2ef98549ac4d8d65a0d219edf3f21664e818f1"
+    "sha256": "46762a4c683242a286e9193641dbdd4711a277b184383b33654f029d6597ff90"
   },
   "shared_protocol": {
     "inputs": [
@@ -74,31 +74,31 @@
         3,
         4
       ],
-      "target_store_sha256": "acb8b9455da94b867b6fc0db7e66db1398417eddc164ed2a7796f141a213d5ac",
+      "target_store_sha256": "b067f7a60c6f8082de35b1ac6a61ae4ceb6f4258f395f97cee4e3c3b9731659e",
       "artifact_root": "data/artifacts/model_runs/pilot20",
       "code_commit": [
-        "39c76a8a20bd66786fdf3c7c2d1f6a1537221406"
+        "bbc99196765d765eeede957368fdec7b4d41094c"
       ],
       "best_epochs": {
         "s0": {
-          "L2R": 40,
-          "R2L": 94
+          "L2R": 34,
+          "R2L": 72
         },
         "s1": {
-          "L2R": 39,
-          "R2L": 30
+          "L2R": 49,
+          "R2L": 45
         },
         "s2": {
-          "L2R": 46,
-          "R2L": 29
+          "L2R": 67,
+          "R2L": 54
         },
         "s3": {
-          "L2R": 67,
-          "R2L": 57
+          "L2R": 52,
+          "R2L": 68
         },
         "s4": {
-          "L2R": 41,
-          "R2L": 53
+          "L2R": 58,
+          "R2L": 35
         }
       }
     },
@@ -111,34 +111,35 @@
         3,
         4
       ],
-      "target_store_sha256": "e3bf3aa32292435f93ad43c69be935e6017e9dd332ab8ab3910c4a366a3e06ed",
+      "target_store_sha256": "2823ce2bb4798b6d1b86e41ca94e14f0059ed9ef0275e8d95450c2ba1ad0bd2a",
       "artifact_root": "data/artifacts/model_runs/full500",
       "code_commit": [
-        "55b87fc5ade3b3985badcc3e9228eea0c6285887"
+        "bbc99196765d765eeede957368fdec7b4d41094c"
       ],
       "best_epochs": {
         "s0": {
-          "L2R": 118,
-          "R2L": 115
+          "L2R": 116,
+          "R2L": 109
         },
         "s1": {
-          "L2R": 115,
-          "R2L": 114
+          "L2R": 98,
+          "R2L": 92
         },
         "s2": {
-          "L2R": 95,
-          "R2L": 120
+          "L2R": 115,
+          "R2L": 110
         },
         "s3": {
-          "L2R": 105,
-          "R2L": 103
+          "L2R": 118,
+          "R2L": 117
         },
         "s4": {
-          "L2R": 58,
-          "R2L": 101
+          "L2R": 83,
+          "R2L": 113
         }
       }
     }
   },
-  "grid": "CCFv3_50um_LR_DV_AP_228x160x264"
+  "grid": "CCFv3_50um_LR_DV_AP_228x160x264",
+  "smooth_support_threshold": 1.0
 }

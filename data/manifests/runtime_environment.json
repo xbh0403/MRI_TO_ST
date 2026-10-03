@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "status": "FROZEN",
-  "captured_utc": "2026-10-02T08:47:26.626579+00:00",
-  "purpose": "Environment in which the CCFv3-grid rerun (training, evaluation), result gates and repository tests were run. Training values are copied from the runtime block of every model-run metadata.json (identical across all 10 pilot20/full500 members).",
+  "captured_utc": "2026-10-03T01:02:14.816389+00:00",
+  "purpose": "Environment in which the CCFv3-grid rerun with smoothed-support threshold >= 1 (training, evaluation), result gates and repository tests were run. Training values are copied from the runtime block of every model-run metadata.json (identical across all 10 pilot20/full500 members).",
   "python": "3.11.15 | packaged by conda-forge | (main, Aug 11 2026, 10:26:29) [GCC 14.4.0]",
   "platform": "Linux-5.15.0-176-generic-x86_64-with-glibc2.35",
   "pytorch": "2.11.0+cu128",
@@ -22,11 +22,11 @@
     "env_var": "NUMPY_MADVISE_HUGEPAGE=0"
   },
   "training_code_commits": {
-    "full500": [
-      "55b87fc5ade3b3985badcc3e9228eea0c6285887"
-    ],
     "pilot20": [
-      "39c76a8a20bd66786fdf3c7c2d1f6a1537221406"
+      "bbc99196765d765eeede957368fdec7b4d41094c"
+    ],
+    "full500": [
+      "bbc99196765d765eeede957368fdec7b4d41094c"
     ]
   }
 }

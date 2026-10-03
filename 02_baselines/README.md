@@ -21,10 +21,10 @@ from `shared/modeling/shared/hemisphere.py`, the same rule the U-Net folds use,
 and targets from `make targets20`. The loader refuses a target store on any
 other grid, shape or gene order.
 
-Expected summaries (frozen CCFv3-grid rerun, `expected_results.json`
-`baselines`): mean r / mean R² Global mean 0.000 / -0.002; Pointwise ridge (6
-contrasts) 0.482 / 0.236; Ridge + local texture features 0.559 / 0.317; the
-5-seed U-Net ensemble reaches 0.788 / 0.614. Fitted weights and held-out
+Expected summaries (frozen CCFv3-grid rerun, smoothed-support threshold >= 1,
+`expected_results.json` `baselines`): mean r / mean R² Global mean 0.000 / -0.001; Pointwise ridge (6
+contrasts) 0.449 / 0.205; Ridge + local texture features 0.518 / 0.271; the
+5-seed U-Net ensemble reaches 0.802 / 0.642. Fitted weights and held-out
 predictions are written under data/artifacts/baselines/hemisphere_transfer and
 are gitignored.
 
