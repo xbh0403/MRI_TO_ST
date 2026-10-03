@@ -37,12 +37,12 @@ MM = 1 / 25.4
 FS = 7.0
 ROLES = [  # (key, legend label, colour, group)
     ("train", "Training", "#2166AC", "Training data (left hemisphere)"),
-    ("val", "Validation (early stopping only)", "#7FB2DC", "Training data (left hemisphere)"),
+    ("val", "Validation (early stopping)", "#7FB2DC", "Training data (left hemisphere)"),
     ("test_same", "Held-out slabs, same hemisphere", "#F6A13A", "Test data"),
-    ("test_mirror", "Other hemisphere, training-slice positions", "#F2B8C6", "Test data"),
-    ("test_buffer", "Other hemisphere, buffer slices", "#E07A93", "Test data"),
-    ("test_indep", "Other hemisphere, held-out slabs (independent)", "#A50F15", "Test data"),
-    ("unused", "Buffers, gap and slices outside the blocks", "#D4D4D4", "Not used"),
+    ("test_mirror", "Other side, training-slice positions", "#F2B8C6", "Test data"),
+    ("test_buffer", "Other side, buffer slices", "#E07A93", "Test data"),
+    ("test_indep", "Other side, held-out slabs (main test)", "#A50F15", "Test data"),
+    ("unused", "Buffers, gap, slices outside blocks", "#D4D4D4", "Not used"),
 ]
 KEY = {r[0]: i for i, r in enumerate(ROLES)}
 
@@ -110,7 +110,7 @@ def main():
     ap.add_argument("--n-points", type=int, default=400000)
     ap.add_argument("--size", type=float, default=1.0)
     ap.add_argument("--zoom", type=float, default=1.45)
-    ap.add_argument("--width-mm", type=float, default=88.0)
+    ap.add_argument("--width-mm", type=float, default=66.0)
     ap.add_argument("--dpi", type=int, default=600)
     a = ap.parse_args()
     print("font:", set_fonts())
@@ -138,9 +138,9 @@ def main():
         xyz, code = xyz[sel], code[sel]
     palette = np.array([mpl.colors.to_rgb(r[2]) for r in ROLES])
 
-    fig_h = a.width_mm * 1.12
+    fig_h = a.width_mm * 1.30
     fig = plt.figure(figsize=(a.width_mm * MM, fig_h * MM))
-    ax = fig.add_axes((0.08, 0.33, 0.88, 0.58), projection="3d")
+    ax = fig.add_axes((0.10, 0.38, 0.88, 0.52), projection="3d")
     ax.scatter(xyz[:, 0], xyz[:, 1], xyz[:, 2], c=palette[code], s=a.size, marker="o", linewidths=0,
                depthshade=True, rasterized=True)
     lo, hi = xyz.min(axis=0), xyz.max(axis=0)
@@ -148,13 +148,13 @@ def main():
     ax.set_box_aspect(tuple(hi - lo), zoom=a.zoom); ax.view_init(elev=a.elev, azim=a.azim)
     ax.set_axis_off(); ax.set_proj_type("ortho")
     # hemisphere labels above each half (figure coordinates) and an anterior arrow
-    fig.text(0.30, 0.985, "Left hemisphere\n(seen in training)", ha="center", va="top", fontsize=FS,
+    fig.text(0.36, 0.99, "Left\n(training side)", ha="center", va="top", fontsize=FS,
              fontweight="bold", color=ROLES[0][2])
-    fig.text(0.72, 0.985, "Right hemisphere\n(never seen; all tested)", ha="center", va="top", fontsize=FS,
+    fig.text(0.76, 0.99, "Right\n(never seen)", ha="center", va="top", fontsize=FS,
              fontweight="bold", color=ROLES[5][2])
-    fig.patches.append(mpl.patches.FancyArrowPatch((0.06, 0.66), (0.06, 0.82), transform=fig.transFigure,
+    fig.patches.append(mpl.patches.FancyArrowPatch((0.05, 0.62), (0.05, 0.78), transform=fig.transFigure,
                                                    arrowstyle="-|>", mutation_scale=7, lw=0.8, color="#444"))
-    fig.text(0.06, 0.835, "anterior", ha="center", va="bottom", fontsize=FS, color="#444")
+    fig.text(0.05, 0.79, "anterior", ha="center", va="bottom", fontsize=FS, color="#444")
 
     # legend in three groups
     groups = []
@@ -162,7 +162,7 @@ def main():
         groups.append(Patch(facecolor="none", edgecolor="none", label=g))
         groups += [Patch(facecolor=c, edgecolor="none", label=f"  {l}") for _, l, c, gg in ROLES if gg == g]
     leg = fig.legend(handles=groups, loc="lower center", bbox_to_anchor=(0.5, 0.0), ncol=1, frameon=False,
-                     fontsize=FS, handlelength=1.3, handleheight=0.9, labelspacing=0.28, borderaxespad=0.2)
+                     fontsize=FS, handlelength=1.3, handleheight=0.9, labelspacing=0.22, borderaxespad=0.1, handletextpad=0.4)
     for t, h in zip(leg.get_texts(), groups):
         if h.get_facecolor()[3] == 0:
             t.set_fontweight("bold")

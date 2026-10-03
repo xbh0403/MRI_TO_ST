@@ -181,12 +181,11 @@ FIGOUT := 04_figures/generated
 
 figure1:
 	$(PYTHON) $(FIGS)/mri_single_panel.py --out $(FIGOUT)/fig1/fig1a_mri_contrasts.png --ap-mm 7.5
-	$(PYTHON) $(FIGS)/plot_3d_merfish_ccfv3_scatter.py --out $(FIGOUT)/fig1/fig1b_cells_3d.png
 	$(PYTHON) $(FIGS)/st_raw_sections.py --out $(FIGOUT)/fig1/fig1b_cells_side.png
 	$(PYTHON) $(FIGS)/fig1_expression_map.py --out $(FIGOUT)/fig1/fig1c_expression_map.png \
 		--gene Mog --section C57BL6J-638850.36
-	$(PYTHON) $(FIGS)/fig_hemisphere_transfer.py --out $(FIGOUT)/fig1/fig1d_hemisphere_split.png --ap-mm 7.5
-	$(PYTHON) $(FIGS)/fig1_split_schematic.py --out $(FIGOUT)/fig1/fig1d_split_quadrants.png
+	$(PYTHON) $(FIGS)/fig1d_split_3d.py --out $(FIGOUT)/fig1/fig1d_split_3d.png \
+		--run-dir data/artifacts/model_runs/apblock_hemi/pilot20_steps/coronal_ctx4_d2_s0
 	$(PYTHON) $(FIGS)/fig_input_coronal_2p5d.py --mode input --inset --out $(FIGOUT)/fig1/assets/unet_in.png
 	$(PYTHON) $(FIGS)/fig_input_coronal_2p5d.py --mode output --inset --out $(FIGOUT)/fig1/assets/unet_out.png
 	$(PYTHON) $(FIGS)/unet_architecture.py --out $(FIGOUT)/fig1/fig1e_unet.png \
