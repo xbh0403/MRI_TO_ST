@@ -192,6 +192,9 @@ def main():
         est = ci(table, "independent", f"delta_r_{key}")[0]
         mean = genes.loc[genes.group == key, "delta"].mean()
         print(f"{key}: n = {(genes.group == key).sum()}, mean per-gene delta {mean:+.4f}, bootstrap estimate {est:+.4f}")
+        if abs(mean - est) > 1e-6:
+            raise SystemExit(f"{key}: the mean of the per-gene deltas ({mean:+.6f}) differs from the bootstrap "
+                             f"estimate ({est:+.6f}); the two tables are out of step")
     out = Path(a.out_dir)
     panel_a(genes, table, gene_ci, out / "fig3a_delta_by_gene.png", a.dpi)
     panel_b(genes, out / "fig3b_unet_vs_region.png", a.dpi)
