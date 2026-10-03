@@ -87,13 +87,13 @@ def slab3d(ax, x, y, w, h, color, dx=DX, dy=DY, lw=0.5, z=3.0):
 
 
 def stage(ax, x0, yb, h, color, ch, size, nslab=2):
-    """A conv block (two slabs = two 3x3 convolutions) labelled with its channels and slice size."""
+    """A conv block (two slabs = two 3x3 convolutions) labelled with its channel count, as in the
+    original U-Net figure (Ronneberger et al. 2015)."""
     for s in range(nslab):
         slab3d(ax, x0 + s * (SW + GAP), yb, SW, h, color)
     fR = x0 + (nslab - 1) * (SW + GAP) + SW
     xc = (x0 + fR) / 2
-    ax.text(xc, yb - 0.9, f"{ch} channels", ha="center", va="top", fontsize=FS, fontweight="bold", color=TXT)
-    ax.text(xc, yb - 0.9 - 1.25 * FS * PT, size, ha="center", va="top", fontsize=FS_SMALL, color=GREY)
+    ax.text(xc, yb - 0.9, f"{ch}", ha="center", va="top", fontsize=FS, color=TXT)
     return {"fL": x0, "fR": fR, "xc": xc, "xtop": xc + DX / 2, "yb": yb, "yt": yb + h,
             "ym": yb + h / 2, "t3": yb + h + DY}
 
@@ -167,6 +167,9 @@ def glyph(ax, kind, color, x, y, w):
         arrow(ax, (x, y - 1.1), (x + w, y + 1.1), color, rad=-0.25)
     elif kind == "right":
         arrow(ax, (x, y), (x + w, y), color, lw=1.2)
+    elif kind == "rf":                                            # receptive field box + output voxel
+        ax.add_patch(plt.Rectangle((x, y - 1.3), 2.6, 2.6, fill=False, ec=RF, lw=0.8, zorder=2))
+        ax.add_patch(plt.Circle((x + 1.3, y), 0.45, color=RF, zorder=3))
     elif kind == "skip":
         ax.add_line(Line2D([x, x + w - 1.2], [y, y], color=color, lw=LW_SKIP, ls=(0, (3.2, 2.0)), zorder=2))
         arrow(ax, (x + w - 1.6, y), (x + w, y), color, lw=LW_SKIP, ms=6.0)
@@ -232,18 +235,8 @@ def build(asset_in, asset_out, interp="antialiased", report=True):
     # input: 9 coronal slices of one hemisphere in the brain; output: one map per gene, central slice
     S["in"] = node(ax, asset_in, 24.0, ym, interp=interp, report=report)
     S["out"] = node(ax, asset_out, 157.5, ym, interp=interp, report=report)
-    text_lines(ax, S["in"]["xc"], S["in"]["yb"] - 0.7, [
-        ("6 contrasts × 9 coronal slices", FS, "bold", TXT),
-        ("(54 channels; slice spacing not to scale)", FS_SMALL, "normal", GREY),
-        ("54 × 228 × 160", FS_SMALL, "normal", GREY),
-        ("other hemisphere set to 0", FS_SMALL, "normal", GREY),
-        ("box: what one output voxel sees,", FS_SMALL, "normal", RF),
-        ("2.2 × 2.2 mm × 9 slices", FS_SMALL, "normal", RF)])
-    text_lines(ax, S["out"]["xc"], S["out"]["yb"] - 0.7, [
-        ("one map per gene", FS, "bold", TXT),
-        ("G × 228 × 160 (G = 20 or 500)", FS_SMALL, "normal", GREY),
-        ("× 5 seeds, averaged", FS, "bold", TXT),
-        ("dot: that output voxel", FS_SMALL, "normal", RF)])
+    text_lines(ax, S["in"]["xc"], S["in"]["yb"] - 0.7, [("6 MRI contrasts × 9 slices", FS, "bold", TXT)])
+    text_lines(ax, S["out"]["xc"], S["out"]["yb"] - 0.7, [("expression, one map per gene", FS, "bold", TXT)])
 
     # data flow into the first block and out through the 1x1 convolution head
     arrow(ax, (S["in"]["fR"] + 0.6, ym), (S["e0"]["fL"] - 0.4, ym), FLOW, lw=0.9)
@@ -261,10 +254,9 @@ def build(asset_in, asset_out, interp="antialiased", report=True):
 
     ax.set_xlim(0, W_MM); ax.set_ylim(0, H_MM); ax.set_aspect("equal"); ax.axis("off")
     legend_rows(ax, [
-        (6.1, [("blocks", None, "two 3×3 convolutions, each with group normalization and ReLU"),
-               ("right", HEAD, "1×1 convolution")]),
-        (2.3, [("down", POOL, "2×2 max pooling ↓"), ("up", UP, "2×2 transposed convolution ↑"),
-               ("skip", SKIP, "skip: copy and concatenate")])], x_center=W_MM / 2)
+        (3.0, [("blocks", None, "3×3 conv ×2"), ("down", POOL, "max pool"), ("up", UP, "up-conv"),
+               ("skip", SKIP, "skip"), ("right", HEAD, "1×1 conv"), ("rf", None, "receptive field")])],
+        x_center=W_MM / 2)
     return fig, ax
 
 

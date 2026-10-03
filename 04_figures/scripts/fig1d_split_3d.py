@@ -36,14 +36,15 @@ from modeling.shared.data_io import load_annotation_50um
 
 MM = 1 / 25.4
 FS = 7.0
-ROLES = [  # (key, legend label, colour, group)
-    ("train", "Training", "#2166AC", "Training data (left hemisphere)"),
-    ("val", "Validation (early stopping)", "#7FB2DC", "Training data (left hemisphere)"),
-    ("test_same", "Held-out slabs, same hemisphere", "#F6A13A", "Test data"),
-    ("test_mirror", "Other side, training-slice positions", "#F2B8C6", "Test data"),
-    ("test_buffer", "Other side, buffer slices", "#E07A93", "Test data"),
-    ("test_indep", "Other side, held-out slabs (main test)", "#A50F15", "Test data"),
-    ("unused", "Buffers, gap, slices outside blocks", "#D4D4D4", "Not used"),
+ROLES = [  # (key, colour, legend label); several roles share a colour and a label on purpose:
+           # blue = trained on, reds = tested (dark red = the main, independent test), grey = unused
+    ("train", "#2166AC", "Train"),
+    ("val", "#7FB2DC", "Validation"),
+    ("test_same", "#F2A3B3", "Test"),
+    ("test_mirror", "#F2A3B3", "Test"),
+    ("test_buffer", "#F2A3B3", "Test"),
+    ("test_indep", "#A50F15", "Main test"),
+    ("unused", "#D4D4D4", "Unused"),
 ]
 KEY = {r[0]: i for i, r in enumerate(ROLES)}
 
@@ -138,11 +139,11 @@ def main():
     if len(xyz) > a.n_points:
         sel = rng.choice(len(xyz), a.n_points, replace=False)
         xyz, code = xyz[sel], code[sel]
-    palette = np.array([mpl.colors.to_rgb(r[2]) for r in ROLES])
+    palette = np.array([mpl.colors.to_rgb(r[1]) for r in ROLES])
 
-    fig_h = a.width_mm * 1.18
+    fig_h = a.width_mm * 0.80
     fig = plt.figure(figsize=(a.width_mm * MM, fig_h * MM))
-    ax = fig.add_axes((0.0, 0.43, 1.0, 0.55), projection="3d")
+    ax = fig.add_axes((0.0, 0.17, 1.0, 0.83), projection="3d")
     ax.scatter(xyz[:, 0], xyz[:, 1], xyz[:, 2], c=palette[code], s=a.size, marker="o", linewidths=0,
                depthshade=True, rasterized=True)
     lo, hi = xyz.min(axis=0), xyz.max(axis=0)
@@ -154,12 +155,12 @@ def main():
     def screen(p3):
         x2, y2, _ = proj3d.proj_transform(*p3, ax.get_proj())
         return fig.transFigure.inverted().transform(ax.transData.transform((x2, y2)))
-    halves = [(xyz[:, 1] < split_y, "Left (training side)", ROLES[0][2]),
-              (xyz[:, 1] >= split_y, "Right (never seen)", ROLES[5][2])]
+    halves = [(xyz[:, 1] < split_y, "Seen hemisphere", ROLES[0][1]),
+              (xyz[:, 1] >= split_y, "Unseen hemisphere", ROLES[5][1])]
     for sel, text, colr in halves:
         q = xyz[sel]
         sx = np.array([screen(p) for p in q[::200]])
-        if text.startswith("Left"):                # near half: label below its lowest point
+        if text.startswith("Seen"):                # near half: label below its lowest point
             fx, fy = sx[:, 0].mean(), sx[:, 1].min() - 0.015; va = "top"; near_label_y = fy
         else:                                      # far half: label above its highest point
             fx, fy = sx[:, 0].mean(), sx[:, 1].max() + 0.015; va = "bottom"
@@ -173,16 +174,14 @@ def main():
                                                    mutation_scale=7, lw=0.8, color="#444"))
     fig.text(x0 + d[0] / 2 - 0.01, y0 + d[1] / 2, "anterior", ha="right", va="center", fontsize=FS, color="#444")
 
-    # legend in three groups
-    groups = []
-    for g in ("Training data (left hemisphere)", "Test data", "Not used"):
-        groups.append(Patch(facecolor="none", edgecolor="none", label=g))
-        groups += [Patch(facecolor=c, edgecolor="none", label=f"  {l}") for _, l, c, gg in ROLES if gg == g]
-    leg = fig.legend(handles=groups, loc="lower center", bbox_to_anchor=(0.5, 0.0), ncol=1, frameon=False,
-                     fontsize=FS, handlelength=1.3, handleheight=0.9, labelspacing=0.22, borderaxespad=0.1, handletextpad=0.4)
-    for t, h in zip(leg.get_texts(), groups):
-        if h.get_facecolor()[3] == 0:
-            t.set_fontweight("bold")
+    # legend: one entry per colour
+    seen, handles = set(), []
+    for _, c, l in ROLES:
+        if l not in seen:
+            seen.add(l); handles.append(Patch(facecolor=c, edgecolor="none", label=l))
+    fig.legend(handles=handles, loc="lower center", bbox_to_anchor=(0.5, 0.0), ncol=3, frameon=False,
+               fontsize=FS, handlelength=1.1, handleheight=0.9, columnspacing=1.0, labelspacing=0.3,
+               borderaxespad=0.1, handletextpad=0.4)
     F.save_panel(fig, a.out, dpi=a.dpi)
 
 
