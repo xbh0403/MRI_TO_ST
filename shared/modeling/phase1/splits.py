@@ -142,3 +142,44 @@ def read_ap_block_folds(store_path) -> list[FoldDefinition]:
         raise ValueError(f"{store_path}: fold ids {[f.fold_id for f in folds]} are not 0..n-1")
     check_ap_block_folds(folds)
     return folds
+
+
+# ---------------------------------------------------------------------------
+# Middle-held-out sub-block split (opt-in SPLIT=apmid evaluation)
+# ---------------------------------------------------------------------------
+
+def middle_holdout_fold(
+    blocks: list[set[int]] | list[list[int]],
+    n_parts: int = 3,
+    buffer_voxels: int = BUFFER_VOXELS,
+) -> FoldDefinition:
+    """One fold from contiguous AP blocks: each block is cut into ``n_parts`` contiguous parts
+    (np.array_split, so earlier parts take the extra slice) and its MIDDLE part is held out for
+    testing. ``buffer_voxels`` slices on each side of every test part are excluded; every other
+    slice of the blocks trains. Requires an odd ``n_parts`` and leaves >= 1 training slice on
+    each side of every test part (raises otherwise, e.g. if the buffer is too wide)."""
+    if n_parts < 3 or n_parts % 2 == 0:
+        raise ValueError(f"n_parts must be odd and >= 3, got {n_parts}")
+    covered: set[int] = set()
+    test_k: set[int] = set()
+    for blk in blocks:
+        ks = sorted(int(k) for k in blk)
+        if ks != list(range(ks[0], ks[-1] + 1)):
+            raise ValueError("blocks must be contiguous")
+        if covered & set(ks):
+            raise ValueError("blocks overlap")
+        covered |= set(ks)
+        parts = np.array_split(np.asarray(ks), n_parts)
+        mid = parts[n_parts // 2]
+        if mid.size == 0:
+            raise ValueError(f"block {ks[0]}..{ks[-1]} too short for {n_parts} parts")
+        lo_train = int(mid[0]) - buffer_voxels - ks[0]          # training slices left of buffer
+        hi_train = ks[-1] - (int(mid[-1]) + buffer_voxels)
+        if lo_train < 1 or hi_train < 1:
+            raise ValueError(f"block {ks[0]}..{ks[-1]}: buffer {buffer_voxels} leaves no training "
+                             "slices beside the middle part; use more slices or a smaller buffer")
+        test_k |= set(int(k) for k in mid)
+    buffer_k = {k for t in test_k for k in range(t - buffer_voxels, t + buffer_voxels + 1)
+                if k in covered and k not in test_k}
+    return FoldDefinition(fold_id=0, train_k_set=covered - test_k - buffer_k,
+                          test_k_set=test_k, buffer_k_set=buffer_k)

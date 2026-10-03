@@ -1,4 +1,6 @@
-"""Evaluate the opt-in AP-block hold-out of the locked model (SPLIT=apblock).
+"""Evaluate the opt-in AP-block hold-out of the locked model (SPLIT=apblock, folds AP0..AP4) or
+the middle-held-out sub-block split (SPLIT=apmid, the single fold MID; then fold-averaged ==
+pooled and the comparators default to data/artifacts/baselines/apblock_mid).
 
 For each AP fold AP0..AP4 the five seed members are aligned by absolute CCF voxel id and
 averaged exactly as in evaluate.py (``align``/``compute_metrics``), then scored per gene on the
@@ -32,15 +34,41 @@ import numpy as np
 
 import config as C
 import evaluate as ev
-from modeling.shared.apblock_report import stratified_rows, summarize
+from modeling.shared.apblock_report import (HEMI_DISTANCE_BINS, hemi_ap_quadrants,
+                                            stratified_rows, summarize)
 from modeling.shared.hemisphere import hemisphere_midline, load_brain_mask_slices
 
 BASELINES = Path(os.environ.get(
-    "APBLOCK_BASELINE_RUNS", C.ROOT / "data" / "artifacts" / "baselines" / "apblock"))
+    "APBLOCK_BASELINE_RUNS", C.ROOT / "data" / "artifacts" / "baselines" /
+    {"apmid": "apblock_mid", "aphemi": "apblock_hemi"}.get(C.SPLIT, "apblock")))
+
+
+_MID = None                     # brain-mask midline, set in main()
 
 
 def _member_dirs(seeds):
     return [(str(C.RUNS / C.tag(s)), C.VIEW) for s in seeds]
+
+
+def _check_member_metadata(members, folds, defs):
+    """Refuse members not trained on this split: every metadata_fold{fid}.json must record
+    split.scheme == SPLIT and the fold definition's exact train_k / test_k."""
+    for d, _ in members:
+        for fid in folds:
+            path = Path(d) / f"metadata_fold{fid}.json"
+            if not path.is_file():
+                raise FileNotFoundError(f"missing {path}")
+            sp = json.loads(path.read_text()).get("split") or {}
+            problems = []
+            if sp.get("scheme") != C.SPLIT:
+                problems.append(f"scheme {sp.get('scheme')!r} != {C.SPLIT!r}")
+            if sp.get("fold_id") != fid:
+                problems.append(f"fold_id {sp.get('fold_id')!r} != {fid!r}")
+            for k in ("train_k", "test_k"):
+                if sp.get(k) != sorted(getattr(defs[fid], k + "_set")):
+                    problems.append(f"{k} differs from the fold definition")
+            if problems:
+                raise RuntimeError(f"{path}: " + "; ".join(problems))
 
 
 def _decode(keys):
@@ -64,31 +92,43 @@ def _baseline_keys(fid):
 
 
 def main():
-    if C.SPLIT != "apblock":
-        raise SystemExit("run with SPLIT=apblock and RUNS_DIR=<apblock run dir>")
+    if C.SPLIT not in ("apblock", "apmid", "aphemi"):
+        raise SystemExit("run with SPLIT=apblock|apmid|aphemi and RUNS_DIR=<run dir>")
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, nargs="+", default=list(C.SEEDS))
     seeds = sorted(set(ap.parse_args().seeds))
     suffix = "" if seeds == sorted(C.SEEDS) else "_seeds" + "-".join(map(str, seeds))
     members = _member_dirs(seeds)
-    folds = [C.ap_fold_id(i) for i in C.AP_FOLDS]
+    global _MID
+    _MID = hemisphere_midline(load_brain_mask_slices())
+    folds = list(C.SPLIT_FOLD_IDS)
     missing = [f"{d}/preds_fold{f}.npz" for d, _ in members for f in folds
                if not (Path(d) / f"preds_fold{f}.npz").is_file()]
     if missing:
         raise FileNotFoundError("missing AP-block predictions: " + ", ".join(missing))
 
-    from data import ap_fold_definitions
-    defs = {C.ap_fold_id(f.fold_id): f for f in ap_fold_definitions()}
+    from data import split_fold_definitions
+    defs = split_fold_definitions()
+    _check_member_metadata(members, folds, defs)
     rows, pooled, slabs, n_vox, baseline_check = [], {g: ([], []) for g in C.GENES}, {}, {}, {}
     fold_data = []
     for fid in folds:
         al = ev.align(members, fid, "")
         keys, slabs[fid] = _voxel_keys(members, fid, C.GENES[0])
-        if slabs[fid] - defs[fid].test_k_set:
-            raise RuntimeError(f"{fid}: predicted slices outside the store's test slab")
+        fd = defs[fid]
+        allowed = (fd.train_k_set | fd.test_k_set | fd.buffer_k_set) if C.SPLIT == "aphemi" \
+            else fd.test_k_set
+        if slabs[fid] - allowed:
+            raise RuntimeError(f"{fid}: predicted slices outside the fold's test slices")
         lr, _, apk = _decode(keys)      # align() returns voxels in sorted-key order
-        fold_data.append({"fid": fid, "ap": apk, "lr": lr, "train_k": defs[fid].train_k_set,
+        fold_data.append({"fid": fid, "ap": apk, "lr": lr, "train_k": fd.train_k_set,
                           "truth": {}, "pred": {}})
+        if C.SPLIT == "aphemi":
+            from data import HEMI_AP_SIDES
+            fold_data[-1].update(
+                distance_bins=HEMI_DISTANCE_BINS, min_gap=0,
+                groups=hemi_ap_quadrants(apk, lr, HEMI_AP_SIDES[fid], fd.train_k_set,
+                                         fd.test_k_set, fd.buffer_k_set, _MID, C.HEMI_BUFFER))
         n_vox[fid] = int(keys.size)
         bk = _baseline_keys(fid)
         if bk is not None:
@@ -107,7 +147,7 @@ def main():
             pooled[g][0].append(t); pooled[g][1].append(p)
     for i, a in enumerate(folds):
         for b in folds[i + 1:]:
-            if slabs[a] & slabs[b]:
+            if C.SPLIT != "aphemi" and slabs[a] & slabs[b]:
                 raise RuntimeError(f"test slabs of {a} and {b} overlap")
     for g in C.GENES:
         t, p = np.concatenate(pooled[g][0]), np.concatenate(pooled[g][1])
@@ -125,11 +165,12 @@ def main():
     pool = per_gene(lambda f: f == "pooled")
     fr = np.array([fold_avg[g][0] for g in C.GENES]); fr2 = np.array([fold_avg[g][1] for g in C.GENES])
     pr = np.array([pool[g][0] for g in C.GENES]); pr2 = np.array([pool[g][1] for g in C.GENES])
-    strat = stratified_rows(fold_data, C.GENES, ev.compute_metrics,
-                            hemisphere_midline(load_brain_mask_slices()), C.HEMI_BUFFER)
+    strat = stratified_rows(fold_data, C.GENES, ev.compute_metrics, _MID, C.HEMI_BUFFER)
     strat_sum = summarize(strat)
     summary = {
-        "split": "apblock", "panel": C.PANEL, "members": len(members), "seeds": seeds,
+        "split": C.SPLIT, "panel": C.PANEL, "members": len(members), "seeds": seeds,
+        "fold_slices": {f: {k: sorted(getattr(defs[f], k + "_set")) for k in
+                            ("train_k", "test_k", "buffer_k")} for f in folds},
         "folds": folds, "n_genes": len(C.GENES), "n_test_voxels": n_vox,
         "n_test_voxels_total": int(sum(n_vox.values())),
         "fold_averaged": {"mean_r": float(fr.mean()), "median_r": float(np.median(fr)),
@@ -145,8 +186,12 @@ def main():
         "stratified_pooled": [x for x in strat_sum if x["fold"] == "pooled"],
         "stratified_per_fold": [x for x in strat_sum if x["fold"] != "pooled"],
     }
-    if len(folds) != C.N_AP_FOLDS:
+    if len(folds) != len(defs):
         summary["note"] = "subset of AP folds: pooled covers only these folds"
+    if C.SPLIT == "aphemi":
+        summary["pooled_note"] = ("pooled concatenates both folds' held-out voxels; a test-slab "
+                                  "voxel is held out by both folds (same_AP in one, independent "
+                                  "in the other). Quadrant rows pooled over folds are disjoint.")
     bsum = BASELINES / "summary.csv"
     if bsum.is_file():
         with bsum.open() as fh:

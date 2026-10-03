@@ -125,6 +125,48 @@ class StoreFoldLeakageTest(unittest.TestCase):
             seen |= f.test_k_set
 
 
+class HemiAPFoldTest(unittest.TestCase):
+    """SPLIT=aphemi fold builder on synthetic data (brain LR 1..22 -> midline 11)."""
+
+    def setUp(self):
+        self.x, self.brain, self.y, self.valid = _synthetic()
+        self.covered = sorted(set(TRAIN_K) | set(TEST_K) | set(BUFFER_K))
+        self.left, self.right, self.mid = build_hemisphere_region_masks(self.brain, C.HEMI_BUFFER)
+
+    def _fold(self, side, x=None):
+        return data._hemi_ap("LH" if side == "left" else "RH", side, TRAIN_K, TEST_K, self.covered,
+                             self.x if x is None else x, self.brain, self.y, self.valid, context=1)
+
+    def test_regions_and_masks(self):
+        for side in ("left", "right"):
+            f = self._fold(side)
+            own, other = (self.left, self.right) if side == "left" else (self.right, self.left)
+            # training: own hemisphere on train slices only; inputs zero outside own hemisphere
+            np.testing.assert_array_equal(f.train_input_support, own[f.train_slice_k])
+            self.assertTrue(set(f.train_slice_k) <= set(TRAIN_K))
+            self.assertTrue(np.all(f.train_x.transpose(1, 0, 2, 3)[:, ~own[f.train_slice_k]] == 0))
+            # test = own hemisphere on test slabs, then other hemisphere on all covered slices
+            k1 = [k for k in TEST_K if (self.valid[k, 0] & own[k]).any()]
+            k2 = [k for k in self.covered if (self.valid[k, 0] & other[k]).any()]
+            self.assertEqual(f.test_slice_k, k1 + k2)
+            reg = np.concatenate([own[k1], other[k2]])
+            np.testing.assert_array_equal(f.test_mask[:, 0], self.valid[f.test_slice_k, 0] & reg)
+            self.assertTrue(np.all(f.test_x.transpose(1, 0, 2, 3)[:, ~reg] == 0))
+
+    def test_train_inputs_independent_of_test_regions(self):
+        rng = np.random.default_rng(3)
+        for side in ("left", "right"):
+            f0 = self._fold(side)
+            x2 = self.x.copy()
+            other_cols = (np.arange(self.x.shape[2]) >= self.mid + C.HEMI_BUFFER) if side == "left" \
+                else (np.arange(self.x.shape[2]) <= self.mid - C.HEMI_BUFFER)
+            x2[:, :, other_cols] = rng.normal(size=x2[:, :, other_cols].shape) * 1e3
+            x2[TEST_K] = rng.normal(size=x2[TEST_K].shape) * 1e3
+            f1 = self._fold(side, x2)
+            np.testing.assert_array_equal(f0.train_x, f1.train_x)
+            np.testing.assert_array_equal(f0.val_x, f1.val_x)
+
+
 class DefaultPathUnchangedTest(unittest.TestCase):
     def test_hemisphere_fold_identical_to_reference(self):
         x, brain, y, valid = _synthetic(ap=12)
@@ -147,7 +189,8 @@ class DefaultPathUnchangedTest(unittest.TestCase):
 class ConfigGuardTest(unittest.TestCase):
     def _config(self, **env):
         base = {k: v for k, v in os.environ.items()
-                if k not in ("SPLIT", "AP_FOLDS", "RUNS_DIR", "TRAIN_FOLDS", "PANEL_FILE", "PANEL")}
+                if k not in ("SPLIT", "AP_FOLDS", "RUNS_DIR", "TRAIN_FOLDS", "PANEL_FILE", "PANEL",
+                             "SPLIT_FOLDS")}
         base.update(env)
         return subprocess.run([sys.executable, "-c", "import config as C; print(C.SPLIT, C.AP_FOLDS, C.RUNS)"],
                               cwd=HERE, env=base, capture_output=True, text=True)
@@ -168,6 +211,13 @@ class ConfigGuardTest(unittest.TestCase):
         self.assertEqual(ok.returncode, 0, ok.stderr)
         self.assertEqual(ok.stdout.split()[1:3], ["[1,", "3]"])
         self.assertEqual(self._config().stdout.split()[0], "hemisphere")
+        mid = self._config(SPLIT="apmid", RUNS_DIR=scratch)
+        self.assertEqual(mid.returncode, 0, mid.stderr)
+        self.assertNotEqual(self._config(SPLIT="apmid").returncode, 0)                 # no RUNS_DIR
+        self.assertNotEqual(self._config(SPLIT="apmid", RUNS_DIR=scratch, AP_FOLDS="1").returncode, 0)
+        hemi = self._config(SPLIT="aphemi", RUNS_DIR=scratch, SPLIT_FOLDS="RH")
+        self.assertEqual(hemi.returncode, 0, hemi.stderr)
+        self.assertNotEqual(self._config(SPLIT="aphemi", RUNS_DIR=scratch, SPLIT_FOLDS="XX").returncode, 0)
 
 
 if __name__ == "__main__":

@@ -16,7 +16,7 @@ from torch.utils.data import DataLoader
 
 import config as C
 from modeling.shared import config as SC
-from data import prepare_fold, prepare_ap_fold
+from data import prepare_fold, prepare_split_fold
 from model import UNet2D
 from augment import batch_augment, lr_flip_dim, predict_with_lr_flip_tta, SliceDataset
 from evaluate import compute_metrics
@@ -166,7 +166,7 @@ def main():
     set_seed(a.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     out_dir = C.RUNS / C.tag(a.seed); out_dir.mkdir(parents=True, exist_ok=True)
-    if C.SPLIT == "apblock":
+    if C.SPLIT in ("apblock", "apmid", "aphemi"):
         return main_apblock(a.seed, device, out_dir)
     rows, fold_provenance = [], {}
     for fid, side in [(f, s) for f, s in [("L2R", "left"), ("R2L", "right")] if f in C.TRAIN_FOLDS]:
@@ -238,14 +238,14 @@ def main_apblock(seed, device, out_dir):
     per-fold results_fold{fid}.csv / metadata_fold{fid}.json next to the usual
     best_model_fold{fid}.pt and preds_fold{fid}{,_train}.npz."""
     import csv
-    from data import ap_fold_definitions
-    defs = {f.fold_id: f for f in ap_fold_definitions()}
-    for i in C.AP_FOLDS:
-        fid = C.ap_fold_id(i)
+    from data import split_fold_definitions
+    defs = split_fold_definitions()
+    for fid in C.SPLIT_FOLD_IDS:
+        fd = defs[fid]
         set_seed(seed)
-        print(f"[{out_dir.name}] fold {fid} (AP block: test slices "
-              f"{min(defs[i].test_k_set)}..{max(defs[i].test_k_set)})", flush=True)
-        fold = prepare_ap_fold(i, C.VIEW, C.CONTEXT)
+        print(f"[{out_dir.name}] fold {fid} ({C.SPLIT}: {len(fd.test_k_set)} test slices "
+              f"in {min(fd.test_k_set)}..{max(fd.test_k_set)})", flush=True)
+        fold = prepare_split_fold(fid, C.VIEW, C.CONTEXT)
         fold_rows, fold_info = train_fold(None, device, out_dir, fold)
         del fold
         rows = [(fid, *r) for r in fold_rows]
@@ -254,10 +254,16 @@ def main_apblock(seed, device, out_dir):
         mean_r = float(np.mean([r[3] for r in rows]))
         metadata = _metadata(seed, mean_r, {fid: fold_info}, device)
         metadata["split"] = {
-            "scheme": "apblock", "fold_id": fid, "fold_index": int(i),
-            "train_k": sorted(defs[i].train_k_set), "test_k": sorted(defs[i].test_k_set),
-            "buffer_k": sorted(defs[i].buffer_k_set),
-            "input_region": "brain mask (annotation > 0) on the fold's slices",
+            "scheme": C.SPLIT, "fold_id": fid,
+            **({"fold_index": int(fid[2:])} if C.SPLIT == "apblock" else
+               {"parts_per_block": C.APMID_PARTS, "buffer_slices": C.APMID_BUFFER}),
+            **({"train_hemisphere": {"LH": "left", "RH": "right"}[fid],
+                "hemisphere_buffer": C.HEMI_BUFFER} if C.SPLIT == "aphemi" else {}),
+            "train_k": sorted(fd.train_k_set), "test_k": sorted(fd.test_k_set),
+            "buffer_k": sorted(fd.buffer_k_set),
+            "input_region": ("hemisphere region of the predicted part (as hemisphere transfer)"
+                             if C.SPLIT == "aphemi" else
+                             "brain mask (annotation > 0) on the fold's slices"),
             "validation_fraction": C.VAL_FRACTION,
             "validation_buffer_slices": C.VAL_BUFFER_SLICES,
         }

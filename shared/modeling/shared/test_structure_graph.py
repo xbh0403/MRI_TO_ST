@@ -125,7 +125,7 @@ class APBlockReportTest(unittest.TestCase):
         self.assertEqual(n[("distance", "6-10", "pooled")], 80)      # AP 16..19 and 40..43
         self.assertEqual(n[("distance", "11-15", "pooled")], 100)
         self.assertEqual(n[("distance", "16-20", "pooled")], 100)    # AP 25..34
-        self.assertEqual(n[("distance", ">25", "pooled")], 0)
+        self.assertNotIn(("distance", ">25", "pooled"), n)            # empty pooled bin omitted
         self.assertEqual(n[("hemisphere", "left", "AP0")], 4 * 28)
         self.assertEqual(n[("distance", "6-10", "AP0")], 80)
         self.assertNotIn(("distance", ">25", "AP0"), n)                # empty per-fold bin omitted
@@ -139,3 +139,39 @@ class APBlockReportTest(unittest.TestCase):
                 "truth": {"g": np.zeros(1)}, "pred": {"g": np.zeros(1)}}
         with self.assertRaises(ValueError):
             stratified_rows([fold], ["g"], lambda a, b: (0.0, 0.0), mid=5, buffer=2)
+
+
+class MiddleHoldoutTest(unittest.TestCase):
+    def test_three_parts_buffer_five(self):
+        from modeling.phase1.splits import middle_holdout_fold
+        blocks = [set(range(4, 54)), set(range(54, 104))]
+        f = middle_holdout_fold(blocks, n_parts=3, buffer_voxels=5)
+        self.assertEqual(sorted(f.test_k_set), list(range(21, 38)) + list(range(71, 88)))
+        self.assertEqual(sorted(f.buffer_k_set),
+                         [*range(16, 21), *range(38, 43), *range(66, 71), *range(88, 93)])
+        self.assertEqual(sorted(f.train_k_set), [*range(4, 16), *range(43, 66), *range(93, 104)])
+        self.assertFalse(f.train_k_set & f.test_k_set or f.train_k_set & f.buffer_k_set)
+        gap = min(abs(a - b) for a in f.train_k_set for b in f.test_k_set)
+        self.assertEqual(gap, 6)
+
+    def test_infeasible_buffer_refused(self):
+        from modeling.phase1.splits import middle_holdout_fold
+        with self.assertRaises(ValueError):
+            middle_holdout_fold([set(range(0, 15))], n_parts=3, buffer_voxels=5)
+        with self.assertRaises(ValueError):
+            middle_holdout_fold([set(range(0, 50))], n_parts=4)
+
+
+class HemiQuadrantTest(unittest.TestCase):
+    def test_quadrants(self):
+        from modeling.shared.apblock_report import hemi_ap_quadrants
+        train_k, test_k, buffer_k = {0, 1, 2}, {8, 9}, {3, 4, 5, 6, 7}
+        ap = np.array([8, 8, 0, 9, 4, 1])
+        lr = np.array([2, 20, 20, 20, 20, 3])     # mid 11, buffer 5: left <= 6, right >= 16
+        q = hemi_ap_quadrants(ap[:5], lr[:5], "left", train_k, test_k, buffer_k, mid=11, buffer=5)
+        self.assertEqual(q["same_AP"].tolist(), [1, 0, 0, 0, 0])
+        self.assertEqual(q["independent"].tolist(), [0, 1, 0, 1, 0])
+        self.assertEqual(q["mirror"].tolist(), [0, 0, 1, 0, 0])
+        self.assertEqual(q["buffer"].tolist(), [0, 0, 0, 0, 1])
+        with self.assertRaises(ValueError):          # own-hemisphere training voxel is not held out
+            hemi_ap_quadrants(ap[5:], lr[5:], "left", train_k, test_k, buffer_k, mid=11, buffer=5)

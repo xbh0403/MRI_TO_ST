@@ -12,16 +12,39 @@
 #   ARM=foldpanel ...    # fold-internal panels (apblock_panels.py): fold i uses its own panel,
 #                        # store and run dir; needs rank_genes.py --ap-fold and build-targets
 #   RUNS_DIR=...  (ARM=locked only; default ../data/artifacts/model_runs/apblock/pilot20)
+#   SPLIT=apmid ...      # middle-held-out sub-block split: one fold MID (5 jobs = 5 seeds);
+#                        # default RUNS_DIR ../data/artifacts/model_runs/apblock_mid/pilot20
+#                        # (APMID_PARTS / APMID_BUFFER pass through to config.py)
+#   SPLIT=aphemi ...     # combined hemisphere x AP split: folds LH, RH (10 jobs = 2 x 5 seeds);
+#                        # default RUNS_DIR ../data/artifacts/model_runs/apblock_hemi/pilot20;
+#                        # HEMI_FOLD_LIST="LH" restricts the folds
 # The recipe is the locked one: BATCH, EPOCHS and PATIENCE must be unset.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 ARM=${ARM:-locked}
+SPLIT=${SPLIT:-apblock}
+if [[ "$SPLIT" != "apblock" && "$SPLIT" != "apmid" && "$SPLIT" != "aphemi" ]]; then
+  echo "SPLIT must be apblock, apmid or aphemi" >&2
+  exit 2
+fi
+if [[ "$SPLIT" != "apblock" && ( "$ARM" != "locked" || -n "${AP_FOLD_LIST:-}" ) ]]; then
+  echo "SPLIT=$SPLIT: locked panel only, no ARM/AP_FOLD_LIST" >&2
+  exit 2
+fi
+if [[ -n "${SPLIT_FOLDS:-}" ]]; then
+  echo "unset SPLIT_FOLDS (use HEMI_FOLD_LIST)" >&2
+  exit 2
+fi
 if [[ "$ARM" != "locked" && "$ARM" != "foldpanel" ]]; then
   echo "ARM must be locked or foldpanel" >&2
   exit 2
 fi
-for v in BATCH EPOCHS PATIENCE TRAIN_FOLDS PANEL_FILE TARGET_STORE AP_FOLDS; do
+# Opt-in longer-training variant: EPOCHS/PATIENCE may be set only together with an explicit
+# RUNS_DIR (so a non-locked recipe never writes into the default run directories).
+RECIPE_VARS="BATCH EPOCHS PATIENCE"
+if [[ -n "${RUNS_DIR:-}" && "$ARM" == "locked" ]]; then RECIPE_VARS="BATCH"; fi
+for v in $RECIPE_VARS TRAIN_FOLDS PANEL_FILE TARGET_STORE AP_FOLDS; do
   if [[ -n "${!v:-}" ]]; then
     echo "unset $v: AP-block members use the locked recipe; panels/stores come from ARM" >&2
     exit 2
@@ -63,13 +86,25 @@ for d in "${GPUS[@]}"; do
   fi
 done
 
-read -r -a folds <<< "${AP_FOLD_LIST:-0 1 2 3 4}"
+if [[ "$SPLIT" == "apmid" ]]; then
+  folds=(MID)
+elif [[ "$SPLIT" == "aphemi" ]]; then
+  read -r -a folds <<< "${HEMI_FOLD_LIST:-LH RH}"
+else
+  read -r -a folds <<< "${AP_FOLD_LIST:-0 1 2 3 4}"
+fi
 read -r -a seeds <<< "${SEEDS:-0 1 2 3 4}"
 
 # Per-fold environment: locked arm = one shared run dir; foldpanel = apblock_panels.py shell-env.
 declare -A ENV_LINES
 for f in "${folds[@]}"; do
-  if [[ "$ARM" == "locked" ]]; then
+  if [[ "$SPLIT" == "apmid" ]]; then
+    rd=${RUNS_DIR:-$(cd .. && pwd)/data/artifacts/model_runs/apblock_mid/pilot20}
+    ENV_LINES[$f]="export SPLIT=apmid PANEL=pilot20 RUNS_DIR=$(printf %q "$rd")"
+  elif [[ "$SPLIT" == "aphemi" ]]; then
+    rd=${RUNS_DIR:-$(cd .. && pwd)/data/artifacts/model_runs/apblock_hemi/pilot20}
+    ENV_LINES[$f]="export SPLIT=aphemi PANEL=pilot20 RUNS_DIR=$(printf %q "$rd") SPLIT_FOLDS=$f"
+  elif [[ "$ARM" == "locked" ]]; then
     rd=${RUNS_DIR:-$(cd .. && pwd)/data/artifacts/model_runs/apblock/pilot20}
     ENV_LINES[$f]="export SPLIT=apblock PANEL=pilot20 RUNS_DIR=$(printf %q "$rd") AP_FOLDS=$f"
   elif ! ENV_LINES[$f]=$("${PY_CMD[@]}" apblock_panels.py shell-env "$f"); then
@@ -78,16 +113,17 @@ for f in "${folds[@]}"; do
   fi
   # Preflight: config accepts the environment and the store carries the locked AP-block folds.
   ( eval "${ENV_LINES[$f]}"
-    "${PY_CMD[@]}" -c 'import config as C, data; d = {x.fold_id: x for x in data.ap_fold_definitions()}; i = C.AP_FOLDS[0]; print(f"AP{i}: test {min(d[i].test_k_set)}..{max(d[i].test_k_set)}, panel {C.PANEL}, store {C.TARGET_STORE.name} -> {C.RUNS}")'
+    "${PY_CMD[@]}" -c 'import config as C, data; d = data.split_fold_definitions(); f = C.SPLIT_FOLD_IDS[0]; print(f"{f}: {len(d[f].test_k_set)} test slices in {min(d[f].test_k_set)}..{max(d[f].test_k_set)}, {len(d[f].train_k_set)} train slices, panel {C.PANEL}, store {C.TARGET_STORE.name} -> {C.RUNS}")'
     mkdir -p "$RUNS_DIR/logs" )
 done
 
+fid() { if [[ "$1" =~ ^[0-9]+$ ]]; then echo "AP$1"; else echo "$1"; fi; }
 jobs=()
 for s in "${seeds[@]}"; do
   for f in "${folds[@]}"; do
     d=$(eval "${ENV_LINES[$f]}"; echo "$RUNS_DIR/coronal_ctx4_d2_s${s}")
-    if [[ -f "$d/metadata_foldAP${f}.json" && -f "$d/preds_foldAP${f}.npz" ]]; then
-      echo "skip AP${f} seed ${s} (done)"
+    if [[ -f "$d/metadata_fold$(fid "$f").json" && -f "$d/preds_fold$(fid "$f").npz" ]]; then
+      echo "skip $(fid "$f") seed ${s} (done)"
     else
       jobs+=("${f}:${s}")
     fi
@@ -101,14 +137,14 @@ worker() {
   local slot=$1 failed=0 j f s
   for ((j = slot; j < ${#jobs[@]}; j += NGPU)); do
     f=${jobs[j]%%:*}; s=${jobs[j]##*:}
-    echo "launch AP${f} seed ${s} on GPU ${GPUS[slot]}"
+    echo "launch $(fid "$f") seed ${s} on GPU ${GPUS[slot]}"
     if ! ( eval "${ENV_LINES[$f]}"
            CUDA_VISIBLE_DEVICES=${GPUS[slot]} exec "${PY_CMD[@]}" train.py --seed "$s" \
-             > "$RUNS_DIR/logs/AP${f}_s${s}.log" 2>&1 ); then
-      echo "training failed for AP${f} seed ${s}; see logs/AP${f}_s${s}.log in its run dir" >&2
+             > "$RUNS_DIR/logs/$(fid "$f")_s${s}.log" 2>&1 ); then
+      echo "training failed for $(fid "$f") seed ${s}; see logs/$(fid "$f")_s${s}.log in its run dir" >&2
       failed=1
     else
-      echo "done AP${f} seed ${s}"
+      echo "done $(fid "$f") seed ${s}"
     fi
   done
   return $failed
@@ -124,7 +160,14 @@ for p in "${pids[@]}"; do
 done
 (( failed == 0 )) || { echo "some AP-block jobs failed" >&2; exit 1; }
 
-if [[ "$ARM" == "locked" ]]; then
+if [[ "$SPLIT" == "apmid" ]]; then
+  echo "=== evaluating middle-held-out (MID) ensemble (seeds ${seeds[*]}) ==="
+  ( eval "${ENV_LINES[MID]}"; exec "${PY_CMD[@]}" evaluate_apblock.py --seeds "${seeds[@]}" )
+elif [[ "$SPLIT" == "aphemi" ]]; then
+  echo "=== evaluating hemisphere x AP ensembles (${folds[*]}; seeds ${seeds[*]}) ==="
+  ( eval "${ENV_LINES[${folds[0]}]}"
+    SPLIT_FOLDS=$(IFS=,; echo "${folds[*]}") exec "${PY_CMD[@]}" evaluate_apblock.py --seeds "${seeds[@]}" )
+elif [[ "$ARM" == "locked" ]]; then
   echo "=== evaluating AP-block ensembles (seeds ${seeds[*]}) ==="
   ( eval "${ENV_LINES[${folds[0]}]}"
     AP_FOLDS=$(IFS=,; echo "${folds[*]}") exec "${PY_CMD[@]}" evaluate_apblock.py --seeds "${seeds[@]}" )

@@ -80,21 +80,43 @@ if _TRAIN_FOLDS_ENV:
 # data/artifacts/model_runs/apblock/pilot20) and cannot be combined with TRAIN_FOLDS. With
 # PANEL_FILE (fold-internal AP-block panels, see apblock_panels.py) exactly one AP fold is allowed,
 # and its TARGET_STORE must carry the same fold definitions as the locked store (data.py checks).
+#
+# SPLIT=apmid -> ONE fold "MID": each of the store's 5 AP blocks (its test_k slabs) is cut into
+# APMID_PARTS contiguous parts (default 3); the middle part of every block is held out (both
+# hemispheres), APMID_BUFFER slices (default 5, the store buffer) on each side of it are excluded,
+# all other block slices train (modeling.phase1.splits.middle_holdout_fold). Same RUNS_DIR rule
+# as apblock; no AP_FOLDS/TRAIN_FOLDS/PANEL_FILE.
+#
+# SPLIT=aphemi -> combined hemisphere x AP split on the apmid layout: fold LH trains on the left
+# hemisphere region of the apmid training slices and tests the left test slabs plus the whole
+# right hemisphere (every covered slice); RH is the mirror (data._hemi_ap). SPLIT_FOLDS=LH (or RH)
+# restricts the folds this process trains (default both). Same RUNS_DIR rule as apblock.
 SPLIT = os.environ.get("SPLIT", "hemisphere").strip() or "hemisphere"
-if SPLIT not in ("hemisphere", "apblock"):
-    raise ValueError(f"unknown SPLIT {SPLIT!r} (use hemisphere or apblock)")
+if SPLIT not in ("hemisphere", "apblock", "apmid", "aphemi"):
+    raise ValueError(f"unknown SPLIT {SPLIT!r} (use hemisphere, apblock, apmid or aphemi)")
 N_AP_FOLDS = SC.N_FOLDS
 AP_FOLDS = list(range(N_AP_FOLDS))
-if SPLIT == "apblock":
+APMID_PARTS = int(os.environ.get("APMID_PARTS", 3))
+APMID_BUFFER = int(os.environ.get("APMID_BUFFER", SC.BUFFER_VOXELS))
+if SPLIT in ("apblock", "apmid", "aphemi"):
     if not os.environ.get("RUNS_DIR"):
-        raise ValueError("SPLIT=apblock needs an explicit RUNS_DIR "
-                         "(e.g. data/artifacts/model_runs/apblock/pilot20)")
+        raise ValueError(f"SPLIT={SPLIT} needs an explicit RUNS_DIR "
+                         f"(e.g. data/artifacts/model_runs/{SPLIT}/pilot20)")
     _locked_dirs = {(_RUNS_ROOT / d).resolve() for d in
                     ("pilot20", "full500", "leakfree", "leakfree_control")}
     if RUNS.resolve() in _locked_dirs or any(p in _locked_dirs for p in RUNS.resolve().parents):
-        raise ValueError(f"SPLIT=apblock refuses the locked run directory {RUNS}")
+        raise ValueError(f"SPLIT={SPLIT} refuses the locked run directory {RUNS}")
     if _TRAIN_FOLDS_ENV:
-        raise ValueError("SPLIT=apblock cannot be combined with TRAIN_FOLDS (use AP_FOLDS)")
+        raise ValueError(f"SPLIT={SPLIT} cannot be combined with TRAIN_FOLDS")
+if SPLIT in ("apmid", "aphemi"):
+    if os.environ.get("AP_FOLDS", "").strip() or PANEL_FILE:
+        raise ValueError(f"SPLIT={SPLIT}: unset AP_FOLDS and PANEL_FILE")
+    _all = ["MID"] if SPLIT == "apmid" else ["LH", "RH"]
+    _req = [f.strip() for f in os.environ.get("SPLIT_FOLDS", "").split(",") if f.strip()]
+    if _req and (any(f not in _all for f in _req) or len(set(_req)) != len(_req)):
+        raise ValueError(f"SPLIT_FOLDS must be a subset of {_all}, got {_req}")
+    SPLIT_FOLD_IDS = [f for f in _all if f in _req] if _req else _all
+elif SPLIT == "apblock":
     _ap_env = os.environ.get("AP_FOLDS", "").strip()
     if _ap_env:
         try:
@@ -106,8 +128,11 @@ if SPLIT == "apblock":
         AP_FOLDS = sorted(_req)
     if PANEL_FILE and len(AP_FOLDS) != 1:
         raise ValueError("SPLIT=apblock with PANEL_FILE (a fold panel) needs exactly one AP_FOLDS")
+    SPLIT_FOLD_IDS = [f"AP{i}" for i in AP_FOLDS]
 elif os.environ.get("AP_FOLDS", "").strip():
     raise ValueError("AP_FOLDS is only meaningful with SPLIT=apblock")
+else:
+    SPLIT_FOLD_IDS = list(TRAIN_FOLDS)
 
 
 def ap_fold_id(i):

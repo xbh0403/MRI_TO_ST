@@ -33,6 +33,18 @@ hemisphere-transfer split; per fold and pooled). Writes data/artifacts/baselines
 
     python apblock_baselines.py          (or `make apblock-baselines` from the repo root)
     python apblock_baselines.py --report-only   # recompute all tables from the saved preds/
+    python apblock_baselines.py --split apmid   # middle-held-out sub-block split (one fold MID)
+                                                # -> data/artifacts/baselines/apblock_mid/
+    python apblock_baselines.py --split aphemi  # combined hemisphere x AP (folds LH, RH)
+                                                # -> data/artifacts/baselines/apblock_hemi/
+
+--split aphemi: training voxels = the training hemisphere region on the apmid training slices;
+test voxels = the training hemisphere on the apmid test slabs plus the other hemisphere on every
+covered slice (exactly the U-Net's SPLIT=aphemi voxels). Adds MIR, a bilateral-mirror lookup:
+reflect the test voxel across the brain-mask midline (LR -> LO + HI - LR, as mirror_baseline.py)
+and take the measured target of the nearest valid TRAINING voxel within 3 voxels (3-D, cKDTree);
+unavailable (NaN, excluded from its metrics) beyond that. Reports quadrants same_AP / mirror /
+independent / buffer (modeling.shared.apblock_report.hemi_ap_quadrants) and MIR coverage.
 """
 import argparse
 import json
@@ -44,19 +56,22 @@ import numpy as np
 import pandas as pd
 
 import config as C
-from evaluate import compute_metrics
+from evaluate import compute_metrics as _compute_metrics
 from data_baselines import features, load_annotation, load_targets, ALPHA_GRID
 from baselines import predict_global_mean, fit_ridge
-from modeling.phase1.splits import read_ap_block_folds
-from modeling.shared.apblock_report import stratified_rows, summarize
+from modeling.phase1.splits import middle_holdout_fold, read_ap_block_folds
+from modeling.shared.config import BUFFER_VOXELS
+from modeling.shared.apblock_report import (HEMI_DISTANCE_BINS, QUADRANTS, hemi_ap_quadrants,
+                                            stratified_rows, summarize)
 from modeling.shared.config import HEMISPHERE_BUFFER_VOXELS
-from modeling.shared.hemisphere import hemisphere_midline, load_brain_mask_slices
+from modeling.shared.hemisphere import (build_hemisphere_region_masks, hemisphere_midline,
+                                        load_brain_mask_slices)
 from modeling.shared.structure_graph import (
     GLOBAL_LEVEL, STRUCTURE_GRAPH_JSON, STRUCTURE_GRAPH_URL, ancestors, fetch_structure_graph,
     hierarchical_region_means, load_parent_map,
 )
 
-OUT = Path(os.environ.get("APBLOCK_BASELINE_RUNS",
+OUT = Path(os.environ.get("APBLOCK_BASELINE_RUNS",  # --split apmid: .../apblock_mid by default
                           C.LOCAL_DATA / "artifacts" / "baselines" / "apblock"))
 
 MODELS = [
@@ -65,6 +80,47 @@ MODELS = [
     ("M1tex", "Ridge + local texture features",          "ridge",  "mri6_tex"),
     ("B3h",   "Region identity (CCFv3 structure mean)",  "region", None),
 ]
+SPLIT = "apblock"                # set from --split in main()
+
+
+MIRROR_RADIUS = 3.0
+HEMI_SIDES = {"LH": "left", "RH": "right"}
+
+
+def compute_metrics(t, p):
+    """compute_metrics on the voxels with a prediction (all of them except unavailable MIR)."""
+    t, p = np.asarray(t), np.asarray(p)
+    ok = np.isfinite(p)
+    if ok.all():
+        return _compute_metrics(t, p)
+    if ok.sum() < 2:
+        return float("nan"), float("nan")
+    return _compute_metrics(t[ok], p[ok])
+
+
+def hemi_fold_voxels(side, fold_def, valid_any, brain):
+    """SPLIT=aphemi (train_idx, test_idx), identical to 03_models data._hemi_ap's voxels."""
+    left, right, _ = build_hemisphere_region_masks(brain, HEMISPHERE_BUFFER_VOXELS)
+    own, other = (left, right) if side == "left" else (right, left)
+    n_ap = brain.shape[0]
+    on = lambda ks: np.isin(np.arange(n_ap), sorted(ks))[:, None, None]
+    covered = fold_def.train_k_set | fold_def.test_k_set | fold_def.buffer_k_set
+    tr = valid_any & own & on(fold_def.train_k_set)
+    te = valid_any & ((own & on(fold_def.test_k_set)) | (other & on(covered)))
+    return np.where(tr), np.where(te)
+
+
+def mirror_lookup(tr_idx, te_idx, y_tr_all, brain, radius=MIRROR_RADIUS):
+    """(pred (n_te, G) with NaN where unavailable, snap distance (n_te,))."""
+    from scipy.spatial import cKDTree
+    occ = np.where(brain.any(axis=(0, 2)))[0]
+    reflect = int(occ[0]) + int(occ[-1])
+    tr = np.column_stack(tr_idx).astype(np.float64)
+    te = np.column_stack([te_idx[0], reflect - te_idx[1], te_idx[2]]).astype(np.float64)
+    dist, nn = cKDTree(tr).query(te, k=1, workers=-1)
+    pred = y_tr_all[nn].astype(np.float32)
+    pred[dist > radius] = np.nan
+    return pred, dist
 
 
 def ap_fold_voxels(fold_def, valid_any, brain):
@@ -77,14 +133,36 @@ def ap_fold_voxels(fold_def, valid_any, brain):
     return np.where(base & tr_k[:, None, None]), np.where(base & te_k[:, None, None])
 
 
+def split_folds(split, parts=3, buffer=BUFFER_VOXELS):
+    """[(fold id, FoldDefinition)]: AP0..AP4 (apblock) or the single middle-held-out MID (apmid,
+    the same definition as 03_models data.middle_fold_definition)."""
+    blocks = read_ap_block_folds(C.TARGET_STORE)
+    if split == "apblock":
+        return [(f"AP{fd.fold_id}", fd) for fd in blocks]
+    md = middle_holdout_fold([fd.test_k_set for fd in blocks], n_parts=parts, buffer_voxels=buffer)
+    if split == "aphemi":
+        return [("LH", md), ("RH", md)]
+    return [("MID", md)]
+
+
 def main():
+    global OUT, MODELS, SPLIT
     ap = argparse.ArgumentParser()
+    ap.add_argument("--split", choices=("apblock", "apmid", "aphemi"), default="apblock")
+    ap.add_argument("--parts", type=int, default=int(os.environ.get("APMID_PARTS", 3)))
+    ap.add_argument("--buffer", type=int, default=int(os.environ.get("APMID_BUFFER", BUFFER_VOXELS)))
     ap.add_argument("--report-only", action="store_true",
                     help="skip fitting; rebuild the tables from the saved preds/ of a previous run")
     args = ap.parse_args()
+    SPLIT = args.split
+    if args.split != "apblock" and "APBLOCK_BASELINE_RUNS" not in os.environ:
+        OUT = C.LOCAL_DATA / "artifacts" / "baselines" / {"apmid": "apblock_mid",
+                                                         "aphemi": "apblock_hemi"}[args.split]
+    if args.split == "aphemi":
+        MODELS = MODELS + [("MIR", f"Bilateral mirror lookup (r<={MIRROR_RADIUS:g})", "mirror", None)]
     t0 = time.time()
     if args.report_only:
-        folds = read_ap_block_folds(C.TARGET_STORE)
+        folds = split_folds(args.split, args.parts, args.buffer)
         report(folds, load_brain_mask_slices(), t0)
         return
     (OUT / "weights").mkdir(parents=True, exist_ok=True)
@@ -105,12 +183,12 @@ def main():
     if unresolved:
         raise RuntimeError(f"{len(unresolved)} annotation ids missing from the structure graph: "
                            f"{unresolved[:10]}")
-    folds = read_ap_block_folds(C.TARGET_STORE)
+    folds = split_folds(args.split, args.parts, args.buffer)
 
     fallback, n_vox = {}, {}
-    for fd in folds:
-        fid = f"AP{fd.fold_id}"
-        tr_idx, te_idx = ap_fold_voxels(fd, vmask, brain)
+    for fid, fd in folds:
+        tr_idx, te_idx = (hemi_fold_voxels(HEMI_SIDES[fid], fd, vmask, brain)
+                          if args.split == "aphemi" else ap_fold_voxels(fd, vmask, brain))
         n_test = te_idx[0].size
         n_vox[fid] = {"train": int(tr_idx[0].size), "test": int(n_test),
                       "test_slices": [int(min(fd.test_k_set)), int(max(fd.test_k_set))]}
@@ -138,6 +216,9 @@ def main():
             "unseen_structures": {str(k): v for k, v in sorted(unseen.items())},
         }
 
+        if args.split == "aphemi":
+            mir_pred, mir_dist = mirror_lookup(tr_idx, te_idx, y_tr_all, brain)
+            np.save(OUT / "preds" / f"MIR_{fid}_dist.npy", mir_dist.astype(np.float32))
         true_payload = {}
         pred_payload = {mid: {} for mid, *_ in MODELS}
         weights = {mid: {"_features": (feat[fk][2] if fk else None)} for mid, _, _, fk in MODELS}
@@ -151,6 +232,8 @@ def main():
                 elif mtype == "ridge":
                     Xtr, Xte, _ = feat[fk]
                     yp, w = fit_ridge(Xtr, y_tr, Xte)
+                elif mtype == "mirror":
+                    yp, w = mir_pred[:, g], {}
                 else:
                     yp, w = reg_pred[:, g], {}
                 pred_payload[mid][f"pred_{gene}"] = yp.astype(np.float32)
@@ -161,12 +244,12 @@ def main():
             (OUT / "weights" / f"{mid}_{fid}.json").write_text(json.dumps(weights[mid]))
 
     (OUT / "region_fallback.json").write_text(json.dumps(fallback, indent=2) + "\n")
-    _write_metadata(folds, n_vox, present, t0)
+    _write_metadata(folds, n_vox, present, t0, args)
     report(folds, brain, t0)
     print(json.dumps({f: v["test_voxels_by_level"] for f, v in fallback.items()}, indent=1))
 
 
-def _write_metadata(folds, n_vox, present, t0):
+def _write_metadata(folds, n_vox, present, t0, args):
     (OUT / "metadata.json").write_text(json.dumps({
         "protocol": "AP-block hold-out (target-store folds AP0..AP4; train train_k slices, "
                     "test test_k slab, both hemispheres; buffer_k excluded), locked 20-gene "
@@ -175,9 +258,12 @@ def _write_metadata(folds, n_vox, present, t0):
                         "pooled": "per-gene r/R2 over all held-out voxels of all folds, "
                                   "then over genes"},
         "target_store": str(C.TARGET_STORE), "genes": C.GENES, "n_genes": len(C.GENES),
-        "folds": {f"AP{fd.fold_id}": {"train_k": sorted(fd.train_k_set),
+        "split": args.split,
+        **({"apmid": {"parts_per_block": args.parts, "buffer_slices": args.buffer}}
+           if args.split == "apmid" else {}),
+        "folds": {fid: {"train_k": sorted(fd.train_k_set),
                                       "test_k": sorted(fd.test_k_set),
-                                      "buffer_k": sorted(fd.buffer_k_set)} for fd in folds},
+                                      "buffer_k": sorted(fd.buffer_k_set)} for fid, fd in folds},
         "voxels": n_vox,
         "alpha_grid": [float(a) for a in ALPHA_GRID],
         "grid": C.GRID_TAG, "shape": list(C.SHAPE_50UM),
@@ -189,13 +275,40 @@ def _write_metadata(folds, n_vox, present, t0):
     }, indent=2) + "\n")
 
 
+def _hemi_extra(fid, fd, idx, mid_lr):
+    if SPLIT != "aphemi":
+        return {}
+    return {"distance_bins": HEMI_DISTANCE_BINS, "min_gap": 0,
+            "groups": hemi_ap_quadrants(idx[:, 0], idx[:, 1], HEMI_SIDES[fid], fd.train_k_set,
+                                        fd.test_k_set, fd.buffer_k_set, mid_lr,
+                                        HEMISPHERE_BUFFER_VOXELS)}
+
+
+def _mirror_coverage(loaded, mid_lr):
+    """MIR coverage (fraction of voxels with a training voxel within the radius) per fold/quadrant."""
+    out = {}
+    for fd, fid, idx, truth, preds in loaded:
+        dist = np.load(OUT / "preds" / f"MIR_{fid}_dist.npy")
+        cov = dist <= MIRROR_RADIUS
+        groups = _hemi_extra(fid, fd, idx, mid_lr)["groups"]
+        out[fid] = {"all": {"n": int(cov.size), "coverage": float(cov.mean())},
+                    **{q: {"n": int(m.sum()), "coverage": float(cov[m].mean()) if m.any() else None}
+                       for q, m in groups.items()}}
+    pooled = {}
+    for q in QUADRANTS:
+        n = sum(out[f][q]["n"] for f in out)
+        c = sum((out[f][q]["coverage"] or 0) * out[f][q]["n"] for f in out)
+        pooled[q] = {"n": n, "coverage": c / n if n else None}
+    out["pooled"] = pooled
+    return out
+
+
 def report(folds, brain, t0):
     """All metric tables from the saved preds/ (identical whether just fitted or --report-only)."""
     genes = C.GENES
     mid_lr = hemisphere_midline(brain)
     loaded = []
-    for fd in folds:
-        fid = f"AP{fd.fold_id}"
+    for fid, fd in folds:
         idx = np.load(OUT / "preds" / f"{fid}_idx.npy")                 # (n, 3) = (AP, LR, DV)
         tz = np.load(OUT / "preds" / f"{fid}_true.npz")
         truth = {g: tz[f"true_{g}"] for g in genes}
@@ -218,11 +331,15 @@ def report(folds, brain, t0):
             rows.append({"model": mid, "name": name, "gene": g, "fold": "pooled",
                          "r": r, "R2": r2, "n_test": int(t.size)})
         fold_data = [{"fid": fid, "ap": idx[:, 0], "lr": idx[:, 1], "train_k": fd.train_k_set,
-                      "truth": truth, "pred": preds[mid]} for fd, fid, idx, truth, preds in loaded]
+                      "truth": truth, "pred": preds[mid], **_hemi_extra(fid, fd, idx, mid_lr)}
+                     for fd, fid, idx, truth, preds in loaded]
         for row in stratified_rows(fold_data, genes, compute_metrics, mid_lr,
                                    HEMISPHERE_BUFFER_VOXELS):
             strat.append({"model": mid, **row})
 
+    if SPLIT == "aphemi":
+        (OUT / "mirror_coverage.json").write_text(
+            json.dumps(_mirror_coverage(loaded, mid_lr), indent=2) + "\n")
     df = pd.DataFrame(rows)
     df.to_csv(OUT / "results.csv", index=False)
     folds_df = df[df.fold != "pooled"]

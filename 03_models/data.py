@@ -237,6 +237,105 @@ def ap_fold_definitions():
     return folds
 
 
+def middle_fold_definition():
+    """SPLIT=apmid: the single middle-held-out fold built from the store's 5 AP blocks."""
+    from modeling.phase1.splits import middle_holdout_fold
+    blocks = [f.test_k_set for f in ap_fold_definitions()]
+    return middle_holdout_fold(blocks, n_parts=C.APMID_PARTS, buffer_voxels=C.APMID_BUFFER)
+
+
+def split_fold_definitions():
+    """fold id -> FoldDefinition for the opt-in AP splits (all folds of the split)."""
+    if C.SPLIT == "apblock":
+        return {C.ap_fold_id(f.fold_id): f for f in ap_fold_definitions()}
+    if C.SPLIT == "apmid":
+        return {"MID": middle_fold_definition()}
+    if C.SPLIT == "aphemi":                     # both hemisphere folds share the AP layout
+        md = middle_fold_definition()
+        return {"LH": md, "RH": md}
+    raise ValueError(f"SPLIT={C.SPLIT} has no AP fold definitions")
+
+
+def prepare_split_fold(fid, view, context, target_indices=None):
+    """Build fold ``fid`` of the current opt-in AP split (``AP<i>`` or ``MID``)."""
+    if C.SPLIT == "apblock":
+        return prepare_ap_fold(int(fid[2:]), view, context, target_indices)
+    fd = split_fold_definitions()[fid]
+    if C.SPLIT == "aphemi":
+        return _prepare_hemi(fid, fd, view, context, target_indices)
+    return _prepare_from_definition(fid, fd, view, context, target_indices)
+
+
+HEMI_AP_SIDES = {"LH": "left", "RH": "right"}
+
+
+def target_smoothing_radii():
+    """(LR, DV, AP) reach in voxels of the store's target smoothing (scipy truncate=4)."""
+    with h5py.File(C.TARGET_STORE, "r") as f:
+        sigma = json.loads(_attr_str(f["meta"].attrs["sigma"]))
+    return tuple(int(4.0 * float(s) + 0.5) for s in sigma)
+
+
+def _prepare_hemi(fid, fd, view, context, target_indices=None):
+    """SPLIT=aphemi fold ``LH``/``RH`` (see ``_hemi_ap``), with the leakage guards: the AP gap
+    between training slices and same-side test slabs must exceed the AP smoothing radius and the
+    2.5D context; the LR gap between the hemisphere regions (2 * HEMI_BUFFER) must exceed the
+    in-plane smoothing radius."""
+    if view != "coronal":
+        raise ValueError(f"only the coronal view is implemented, got {view!r}")
+    r_lr, r_dv, r_ap = target_smoothing_radii()
+    if _slice_gap(fd.train_k_set, fd.test_k_set) <= max(r_ap, context):
+        raise ValueError(f"{fid}: training slices within the AP smoothing radius/context of the test slabs")
+    if 2 * C.HEMI_BUFFER <= r_lr:
+        raise ValueError(f"{fid}: LR gap {2 * C.HEMI_BUFFER} <= in-plane smoothing radius {r_lr}")
+    x, brain, (y, valid) = load_mri(), load_brain_mask(), load_targets()
+    if target_indices is not None:
+        target_indices = np.asarray(target_indices, dtype=np.int64)
+        y, valid = y[:, target_indices], valid[:, target_indices]
+    covered = fd.train_k_set | fd.test_k_set | fd.buffer_k_set
+    return _hemi_ap(fid, HEMI_AP_SIDES[fid], sorted(fd.train_k_set), sorted(fd.test_k_set),
+                    sorted(covered), x, brain, y, valid, context)
+
+
+def _hemi_ap(fid, side, train_k, test_k, covered_k, x, brain, y, valid, context):
+    """Combined hemisphere x AP fold (SPLIT=aphemi). ``side`` is the training hemisphere.
+
+    TRAIN = training-hemisphere region (build_hemisphere_region_masks, HEMI_BUFFER) on the
+            train_k slices; validation block and channel statistics as in ``_fold_from_regions``.
+    TEST  = (a) training-hemisphere region on the test_k slabs, inputs zeroed outside that
+            hemisphere, followed by (b) the OTHER hemisphere region on every covered slice
+            (train_k, test_k and buffer_k), inputs zeroed outside the other hemisphere. A slice
+            can appear in both parts with different masks; voxel ids stay unique because the two
+            regions are disjoint. The midline band and the training side's AP-buffer slices are
+            in neither set. The network never sees the other hemisphere's MRI in any input."""
+    if set(map(int, train_k)) & set(map(int, test_k)):
+        raise ValueError("train and test slices overlap")
+    if _slice_gap(train_k, test_k) <= context:
+        raise ValueError("training slices within the 2.5D context of the test slabs")
+    x = _stack_context(x, context)
+    left, right, _ = build_hemisphere_region_masks(brain, C.HEMI_BUFFER)
+    own, other = (left, right) if side == "left" else (right, left)
+    n_ap = brain.shape[0]
+    on = lambda ks: np.isin(np.arange(n_ap), np.asarray(list(ks), dtype=np.int64))
+    tr = own & on(train_k)[:, None, None]
+    te_own = own & on(test_k)[:, None, None]
+    te_other = other & on(covered_k)[:, None, None]
+    tr_m = valid & tr[:, None]
+    eff_k, val_k = _val_block(_k_with_valid(tr_m))
+    txr, ty, tm, tin = _select(x, y, tr_m, tr, eff_k)
+    mean, std = _channel_stats(txr, tin)
+    vx, vy, vm = _select(x, y, tr_m, tr, val_k, mean, std)[:3]
+    parts, test_slices = [], []
+    for region in (te_own, te_other):
+        m = valid & region[:, None]
+        ks = _k_with_valid(m)
+        parts.append(_select(x, y, m, region, ks, mean, std)[:3])
+        test_slices += ks
+    test_x, test_y, test_m = (np.concatenate([p[i] for p in parts]) for i in range(3))
+    return Fold("coronal", fid, _normalize(txr, tin, mean, std), ty, tm, tin,
+                vx, vy, vm, test_x, test_y, test_m, test_slices, eff_k)
+
+
 def prepare_ap_fold(fold_index, view, context, target_indices=None):
     """Build AP-block fold ``AP{fold_index}`` (opt-in SPLIT=apblock): train on the store's
     train_k slices (whole brain, both hemispheres), test on its test_k slab; buffer_k slices
@@ -246,6 +345,12 @@ def prepare_ap_fold(fold_index, view, context, target_indices=None):
     fd = next((f for f in ap_fold_definitions() if f.fold_id == int(fold_index)), None)
     if fd is None:
         raise ValueError(f"no AP-block fold {fold_index} in {C.TARGET_STORE}")
+    return _prepare_from_definition(fd.fold_id, fd, view, context, target_indices)
+
+
+def _prepare_from_definition(fold_index, fd, view, context, target_indices=None):
+    if view != "coronal":
+        raise ValueError(f"only the coronal view is implemented, got {view!r}")
     # Target leakage guard: a training target is a Gaussian smooth of cells within
     # ceil-radius int(4*sigma_AP + 0.5) slices (scipy truncate=4); none may reach the test slab.
     radius = target_smoothing_ap_radius()
@@ -256,7 +361,7 @@ def prepare_ap_fold(fold_index, view, context, target_indices=None):
     if target_indices is not None:
         target_indices = np.asarray(target_indices, dtype=np.int64)
         y, valid = y[:, target_indices], valid[:, target_indices]
-    return _apblock(fd.fold_id, sorted(fd.train_k_set), sorted(fd.test_k_set), x, brain, y, valid,
+    return _apblock(fold_index, sorted(fd.train_k_set), sorted(fd.test_k_set), x, brain, y, valid,
                     context)
 
 
@@ -285,7 +390,8 @@ def _apblock(fold_index, train_k, test_k, x, brain, y, valid, context):
     tr_k[np.asarray(list(train_k), dtype=np.int64)] = True
     te_k[np.asarray(list(test_k), dtype=np.int64)] = True
     tr, te = brain & tr_k[:, None, None], brain & te_k[:, None, None]
-    return _fold_from_regions(f"AP{int(fold_index)}", x, tr, te, y, valid)
+    fid = fold_index if isinstance(fold_index, str) else f"AP{int(fold_index)}"
+    return _fold_from_regions(fid, x, tr, te, y, valid)
 
 
 def _slice_gap(a, b):

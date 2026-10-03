@@ -17,10 +17,36 @@ from __future__ import annotations
 import numpy as np
 
 DISTANCE_BINS = ((6, 10), (11, 15), (16, 20), (21, 25), (26, None))
+# SPLIT=aphemi: other-hemisphere voxels lie ON training slices (distance 0) and on AP-buffer
+# slices (1-5), so the bins start at 0 and no minimum distance is enforced for them.
+HEMI_DISTANCE_BINS = ((0, 0), (1, 5), (6, 10), (11, 15), (16, None))
+QUADRANTS = ("same_AP", "mirror", "independent", "buffer")
 
 
 def bin_label(lo, hi):
-    return f">{lo - 1}" if hi is None else f"{lo}-{hi}"
+    if hi is None:
+        return f">{lo - 1}"
+    return f"{lo}" if lo == hi else f"{lo}-{hi}"
+
+
+def hemi_ap_quadrants(ap, lr, side, train_k, test_k, buffer_k, mid, buffer):
+    """SPLIT=aphemi quadrant masks of one fold's held-out voxels (training hemisphere ``side``):
+      same_AP      training hemisphere, test slabs          (AP interpolation only)
+      mirror       other hemisphere, training slices        (hemisphere transfer only)
+      independent  other hemisphere, test slabs             (unseen in AP and LR)
+      buffer       other hemisphere, AP-buffer slices
+    Raises if any voxel falls in none of them (e.g. the midline band)."""
+    ap, lr = np.asarray(ap), np.asarray(lr)
+    left, right = lr <= mid - buffer, lr >= mid + buffer
+    own, other = (left, right) if side == "left" else (right, left)
+    on = lambda ks: np.isin(ap, np.asarray(sorted(int(k) for k in ks), dtype=np.int64))
+    tr, te, bu = on(train_k), on(test_k), on(buffer_k)
+    q = {"same_AP": own & te, "mirror": other & tr, "independent": other & te,
+         "buffer": other & bu}
+    total = sum(m.astype(int) for m in q.values())
+    if total.min() != 1 or total.max() != 1:
+        raise ValueError("held-out voxels outside (or in several of) the four quadrants")
+    return q
 
 
 def edge_distance(ap, train_k):
@@ -37,13 +63,17 @@ def _groups(fold, mid, buffer):
     """name -> boolean voxel mask for one fold's held-out voxels."""
     d = edge_distance(fold["ap"], fold["train_k"])
     lr = np.asarray(fold["lr"])
+    bins = fold.get("distance_bins", DISTANCE_BINS)
+    min_gap = fold.get("min_gap", DISTANCE_BINS[0][0])
     out = {("distance", bin_label(lo, hi)): (d >= lo) & (d <= (hi if hi is not None else d.max()))
-           for lo, hi in DISTANCE_BINS}
-    if d.min() < DISTANCE_BINS[0][0]:
+           for lo, hi in bins}
+    if d.min() < min_gap:
         raise ValueError(f"{fold['fid']}: test voxel {d.min()} slices from a training slice "
-                         f"(< {DISTANCE_BINS[0][0]}); buffer missing?")
+                         f"(< {min_gap}); buffer missing?")
     out[("hemisphere", "left")] = lr <= mid - buffer
     out[("hemisphere", "right")] = lr >= mid + buffer
+    for name, m in fold.get("groups", {}).items():          # e.g. aphemi quadrants
+        out[("quadrant", name)] = np.asarray(m, bool)
     return out
 
 
@@ -71,10 +101,18 @@ def stratified_rows(folds, genes, metric, mid, buffer):
                     rows.append({"stratum": stratum, "group": group, "fold": f["fid"], "gene": g,
                                  "n": int(t.size), "r": r, "R2": r2})
             t, p = np.concatenate(ts), np.concatenate(ps)
+            if not t.size:                       # empty group (e.g. far bins of a short slab)
+                continue
             r, r2 = metric(t, p)
             rows.append({"stratum": stratum, "group": group, "fold": "pooled", "gene": g,
                          "n": int(t.size), "r": r, "R2": r2})
     return rows
+
+
+def _nanmean(v):
+    """Mean over genes, ignoring NaN (a model without predictions there, e.g. MIR); NaN if none."""
+    v = np.asarray(v, dtype=float)
+    return float(v[np.isfinite(v)].mean()) if np.isfinite(v).any() else float("nan")
 
 
 def summarize(rows):
@@ -85,6 +123,6 @@ def summarize(rows):
     out = []
     for (stratum, group, fold), rs in acc.items():
         out.append({"stratum": stratum, "group": group, "fold": fold, "n_voxels": rs[0]["n"],
-                    "mean_r": float(np.mean([x["r"] for x in rs])),
-                    "mean_R2": float(np.mean([x["R2"] for x in rs]))})
+                    "mean_r": _nanmean([x["r"] for x in rs]),
+                    "mean_R2": _nanmean([x["R2"] for x in rs])})
     return out
