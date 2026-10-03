@@ -43,7 +43,9 @@ MODELS = [("unet", "U-Net ensemble (20 genes)", "#6A51A3", "o", True),
           ("ridgetex", "Ridge + texture", "#B8860B", "^", True),
           ("ridge", "Ridge", "#E6C35C", "v", True),
           ("mirror", "Mirror lookup", "#8C510A", "D", False)]
-BINS = [("dist_0", "0"), ("dist_1-5", "0.05–0.25"), ("indep_6-10", "0.30–0.50"), ("indep_11-15", "0.55–0.70")]
+# 0 mm and 0.05-0.25 mm use the mirror and buffer strata: the same voxels as dist_0 and dist_1-5, and the same
+# resamples as the intervals quoted for those regions in the text. The slab bins are independent-only.
+BINS = [("mirror", "0"), ("buffer", "0.05–0.25"), ("indep_6-10", "0.30–0.50"), ("indep_11-15", "0.55–0.70")]
 
 
 def set_fonts():
