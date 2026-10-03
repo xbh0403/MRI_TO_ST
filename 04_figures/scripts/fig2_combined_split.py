@@ -7,6 +7,9 @@
      level (15 classes) (atlas labels, no MRI), ridge regression on the six contrasts with and without
      local texture features, and, in the mirror region only, the mirror lookup (measured expression at
      the mirror position in the training hemisphere). Point estimates, no intervals.
+  c  (with --maps-npz/--maps-json) measured and predicted expression of Mog and Gda on the plane of one
+     MERFISH section inside a held-out slab (fold LH: left half same hemisphere, right half the
+     independent test); qualitative, so no r values are printed
   b  mean r of the U-Net and the fine region mean (top) and their difference with 95% BCa block-bootstrap
      intervals (bottom) by distance from the nearest training slice, all in the other hemisphere:
      0 = training slices, 1-5 slices = buffer, 6-10 and 11-15 slices = held-out slabs.
@@ -152,11 +155,78 @@ def panel_b(table, out, dpi):
     F.save_panel(fig, out, dpi=dpi)
 
 
+MAP_VIEWS = [("measured", "Measured"), ("U-Net_ensemble", "U-Net ensemble (20 genes)"),
+             ("Region_identity", "Region mean, fine"), ("Ridge_plus_texture", "Ridge + texture")]
+MAP_GENES = ["Mog", "Gda"]
+C_UNUSED, C_OUT = "#E5E5E5", "#4D4D4D"
+
+
+def panel_c(npz_path, json_path, out, dpi):
+    """Measured and predicted expression on one MERFISH section plane (no r values: qualitative only)."""
+    import json
+    z, meta = np.load(npz_path), json.load(open(json_path))
+    brain = z["brain_outline"]                                   # (LR, DV)
+    ii, jj = np.flatnonzero(brain.any(axis=1)), np.flatnonzero(brain.any(axis=0))
+    pad = 2
+    i0, i1 = max(ii[0] - pad, 0), min(ii[-1] + pad + 1, brain.shape[0])
+    j0, j1 = max(jj[0] - pad, 0), min(jj[-1] + pad + 1, brain.shape[1])
+    V = 0.05
+    ext = (i0 * V, i1 * V, j1 * V, j0 * V)                       # LR left->right, DV dorsal at top
+    W, H = 180.0, 64.0
+    left, cbw, gap = 9.0, 3.0, 2.0
+    mw = (W - left - 2 * gap - cbw - 22.0 - 3 * gap) / 4
+    mh = mw * (j1 - j0) / (i1 - i0)
+    top = 6.0
+    fig = plt.figure(figsize=(W * MM, H * MM))
+    cmap = mpl.colormaps["magma"].copy()
+    for r, gene in enumerate(MAP_GENES):
+        lim = meta["genes"][gene]
+        y = H - top - (r + 1) * mh - r * 4.0
+        for c, (key, title) in enumerate(MAP_VIEWS):
+            ax = fig.add_axes(((left + c * (mw + gap)) / W, y / H, mw / W, mh / H))
+            img = z[f"{gene}__{key}"][i0:i1, j0:j1].T
+            bg = np.where(brain[i0:i1, j0:j1].T, 1.0, np.nan)
+            ax.imshow(bg, cmap=mpl.colors.ListedColormap([C_UNUSED]), extent=ext, interpolation="nearest", rasterized=True)
+            im = ax.imshow(np.ma.masked_invalid(img), cmap=cmap, vmin=lim["vmin"], vmax=lim["vmax"], extent=ext,
+                           interpolation="nearest", rasterized=True)
+            yy, xx = np.mgrid[j0:j1, i0:i1]
+            ax.contour((xx + 0.5) * V, (yy + 0.5) * V, brain[i0:i1, j0:j1].T.astype(float), levels=[0.5],
+                       colors=C_OUT, linewidths=0.5)
+            ax.set_xlim(ext[0], ext[1]); ax.set_ylim(ext[2], ext[3]); ax.set_aspect("equal")
+            ax.set_xticks([]); ax.set_yticks([])
+            for sp in ax.spines.values():
+                sp.set_visible(False)
+            if r == 0:
+                ax.set_title(title, fontsize=FS, pad=2)
+            if c == 0:
+                ax.text(-0.04, 0.5, gene, transform=ax.transAxes, rotation=90, ha="right", va="center",
+                        fontsize=FS, fontstyle="italic")
+            if r == len(MAP_GENES) - 1 and c == 0:
+                bx1, by = ext[1] - 0.2, ext[2] - 0.15
+                ax.plot([bx1 - 2.0, bx1], [by, by], color="black", lw=1.5, solid_capstyle="butt", clip_on=False)
+                ax.text(bx1 - 1.0, by + 0.15, "2 mm", ha="center", va="top", fontsize=FS)
+        cax = fig.add_axes(((left + 4 * mw + 3 * gap + gap) / W, (y + 0.15 * mh) / H, cbw / W, 0.7 * mh / H))
+        cb = fig.colorbar(im, cax=cax)
+        cb.outline.set_linewidth(0.5); cb.ax.tick_params(labelsize=FS, width=0.5, length=2)
+        cb.locator = mpl.ticker.MaxNLocator(4); cb.update_ticks()
+    cb_right = left + 4 * mw + 4 * gap + cbw
+    fig.text((cb_right + 11.0) / W, (H - top - mh - 2.0) / H, "log(1 + counts per 10,000)", rotation=90,
+             ha="center", va="center", fontsize=FS)
+    unused = mpl.patches.Patch(facecolor=C_UNUSED, edgecolor=C_OUT, lw=0.5, label="Not tested")
+    fig.legend(handles=[unused], loc="upper left", bbox_to_anchor=((cb_right - cbw - 1.0) / W, (y - 1.0) / H),
+               frameon=False, fontsize=FS, handlelength=1.2, handleheight=0.9, borderaxespad=0.0)
+    print(f"maps: section {meta['section_label']} at {meta['section_ap_mm']:.2f} mm; "
+          f"{meta['plane_heldout_valid_fraction_of_brain']:.0%} of the plane's brain voxels are tested")
+    F.save_panel(fig, out, dpi=dpi)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--quadrant-table", required=True)
     ap.add_argument("--baselines-summary", required=True)
     ap.add_argument("--ci", required=True)
+    ap.add_argument("--maps-npz", default=None, help="pred_maps_section.npz (rerun session) for panel c")
+    ap.add_argument("--maps-json", default=None, help="pred_maps_section.json for panel c")
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--dpi", type=int, default=600)
     a = ap.parse_args()
@@ -172,6 +242,8 @@ def main():
     out = Path(a.out_dir)
     panel_a(vals, out / "fig2a_models_by_region.png", a.dpi)
     panel_b(table, out / "fig2b_distance.png", a.dpi)
+    if a.maps_npz:
+        panel_c(a.maps_npz, a.maps_json, out / "fig2c_maps.png", a.dpi)
 
 
 if __name__ == "__main__":

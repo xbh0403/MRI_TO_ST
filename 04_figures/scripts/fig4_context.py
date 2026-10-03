@@ -1,0 +1,159 @@
+"""Figure 4 (combined hemisphere x AP split, independent quadrant): how much in-plane MRI context the U-Net needs.
+
+U-Net ensembles (20 genes, five seeds, 120-epoch recipe) were trained on square in-plane crops of the
+nine coronal input slices, 0.4 mm or 2.2 mm wide, and scored two ways: centre crop (each test voxel at the
+centre of its own crop) and dense crop (test slices tiled into non-overlapping crops). The full-slice
+point is the U-Net ensemble of Figs. 2 and 3. Reference lines: the region mean at the fine CCFv3 level
+and at 15 coarse classes (atlas labels, no MRI) and ridge regression with local texture features.
+
+  a  mean Pearson r over the 20 genes by context width, with the number of genes whose r exceeds the
+     fine region mean printed at each centre-crop point
+  b  the same for the white-matter and gray-matter genes (centre crop), each with its own fine region
+     mean and ridge + texture as reference lines
+
+Inputs (rerun session): ablations_aphemi/receptive_field/quadrant_table_per_gene.csv (RF crops, full
+slice, fine region mean, ridge + texture), baselines/apblock_hemi_coarse/quadrant_table_per_gene.csv
+(coarse region mean) and the gene groups from model_runs/apblock_hemi/pilot20/bootstrap/per_gene_delta_ci.csv.
+"""
+import argparse
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+from matplotlib import font_manager
+from matplotlib.lines import Line2D
+
+import figs2_common as F
+
+MM = 1 / 25.4
+FS = 7.0
+INK, GRID = "#222222", "#E3E3E3"
+C_UNET, C_FINE, C_COARSE, C_RTEX = "#6A51A3", "#252525", "#969696", "#B8860B"
+C_WM, C_GM = "#1B9E77", "#D95F02"
+WIDTHS = [("0.4 mm", "RF 0.4 mm center", "RF 0.4 mm dense"), ("2.2 mm", "RF 2.2 mm center", "RF 2.2 mm dense"),
+          ("Full slice", "Full slice", None)]
+QUAD = "independent"
+
+
+def set_fonts():
+    installed = {f.name for f in font_manager.fontManager.ttflist}
+    family = next((f for f in ("Arial", "DejaVu Sans") if f in installed), "DejaVu Sans")
+    mpl.rcParams.update({"font.family": "sans-serif", "font.sans-serif": [family], "font.size": FS,
+                         "axes.linewidth": 0.6, "xtick.major.width": 0.6, "ytick.major.width": 0.6,
+                         "xtick.major.size": 2.5, "ytick.major.size": 2.5, "axes.edgecolor": INK,
+                         "xtick.color": INK, "ytick.color": INK, "axes.labelcolor": INK})
+    return family
+
+
+def style(ax):
+    for s in ("top", "right"):
+        ax.spines[s].set_visible(False)
+
+
+def table(rf, coarse, groups):
+    """(model -> per-gene r) on the independent quadrant, all 20 genes, plus the group of each gene."""
+    d = rf[rf.quadrant == QUAD].pivot(index="gene", columns="model", values="r")
+    c = coarse[(coarse.quadrant == QUAD) & (coarse.model == "Region coarse")].set_index("gene").r
+    d["Region coarse"] = c
+    d["group"] = groups.reindex(d.index)
+    if d.isna().any().any() or len(d) != 20:
+        raise SystemExit(f"incomplete per-gene table: {len(d)} genes; missing {d.columns[d.isna().any()].tolist()}")
+    return d
+
+
+def ref_line(ax, y, color, ls, text, x, ha):
+    """Horizontal reference line with its label at x (left end: ha='left'; right end: ha='right')."""
+    ax.axhline(y, color=color, ls=ls, lw=0.8, zorder=1)
+    ax.text(x, y + 0.003, f"{text} ({y:.3f})", color=color, fontsize=FS, ha=ha, va="bottom")
+
+
+def panel_a(d, out, dpi):
+    fig = plt.figure(figsize=(88 * MM, 62 * MM))
+    ax = fig.add_axes((13.0 / 88, 11.0 / 62, 72.0 / 88, 49.0 / 62))
+    x = np.arange(len(WIDTHS))
+    xl, xr = -0.30, len(WIDTHS) - 0.55
+    ref_line(ax, d["Region fine"].mean(), C_FINE, (0, (4, 2)), "Region mean, fine", xl, "left")
+    ref_line(ax, d["Region coarse"].mean(), C_COARSE, (0, (4, 2)), "Region mean, coarse", xl, "left")
+    ref_line(ax, d["Ridge+tex"].mean(), C_RTEX, (0, (1, 1.5)), "Ridge + texture", xr, "right")
+    yc = [d[c].mean() for _, c, _ in WIDTHS]
+    yd = [d[dd].mean() for _, _, dd in WIDTHS[:-1]]
+    ax.plot(x[:-1], yd, ls=(0, (3, 2)), color=C_UNET, lw=1.0, zorder=2)
+    ax.plot(x[:-1], yd, "o", ms=4.2, mfc="white", mec=C_UNET, mew=0.9, zorder=3)
+    ax.plot(x, yc, "-", color=C_UNET, lw=1.2, zorder=2)
+    ax.plot(x, yc, "o", ms=4.6, mfc=C_UNET, mec="white", mew=0.4, zorder=3)
+    beat = [(d[c] > d["Region fine"]).sum() for _, c, _ in WIDTHS]
+    for xi, yi, n in zip(x, yc, beat):
+        ax.text(xi + 0.07, yi - 0.012, f"{n}/20", fontsize=FS, color=C_UNET, ha="left", va="top")
+    ax.set_xticks(x); ax.set_xticklabels([w for w, _, _ in WIDTHS])
+    ax.set_xlim(-0.35, len(WIDTHS) - 0.5)
+    ax.set_ylim(0.48, 0.78)
+    ax.yaxis.set_major_locator(mpl.ticker.MultipleLocator(0.05))
+    ax.set_ylabel("Mean Pearson r (20-gene panel)")
+    ax.set_xlabel("In-plane context of the U-Net")
+    ax.yaxis.grid(True, color=GRID, lw=0.5); ax.set_axisbelow(True)
+    handles = [Line2D([], [], color=C_UNET, lw=1.2, marker="o", ms=4.2, mfc=C_UNET, mec="white", label="U-Net, center crop"),
+               Line2D([], [], color=C_UNET, lw=1.0, ls=(0, (3, 2)), marker="o", ms=4.0, mfc="white", mec=C_UNET,
+                      label="U-Net, dense crop")]
+    ax.legend(handles=handles, loc="lower right", bbox_to_anchor=(1.0, 0.12), frameon=False, fontsize=FS,
+              handletextpad=0.4, borderaxespad=0.1)
+    style(ax)
+    F.save_panel(fig, out, dpi=dpi)
+    return yc, yd, beat
+
+
+def panel_b(d, out, dpi):
+    fig = plt.figure(figsize=(88 * MM, 62 * MM))
+    ax = fig.add_axes((13.0 / 88, 11.0 / 62, 72.0 / 88, 49.0 / 62))
+    x = np.arange(len(WIDTHS))
+    xl = -0.30
+    rows = {}
+    for key, name, color in (("WM", "White-matter genes", C_WM), ("GM", "Gray-matter genes", C_GM)):
+        g = d[d.group == key]
+        ref_line(ax, g["Region fine"].mean(), color, (0, (4, 2)), "Region mean", xl, "left")
+        ax.axhline(g["Ridge+tex"].mean(), color=color, ls=(0, (1, 1.5)), lw=0.8, zorder=1)
+        y = [g[c].mean() for _, c, _ in WIDTHS]
+        ax.plot(x, y, "-", color=color, lw=1.2, zorder=2)
+        ax.plot(x, y, "o", ms=4.6, mfc=color, mec="white", mew=0.4, zorder=3, label=f"{name} (n = {len(g)})")
+        rows[key] = (y, g["Region fine"].mean(), g["Ridge+tex"].mean())
+    ax.set_xticks(x); ax.set_xticklabels([w for w, _, _ in WIDTHS])
+    ax.set_xlim(-0.35, len(WIDTHS) - 0.5)
+    ax.set_ylim(0.40, 0.80)
+    ax.yaxis.set_major_locator(mpl.ticker.MultipleLocator(0.05))
+    ax.set_ylabel("Mean Pearson r")
+    ax.set_xlabel("In-plane context of the U-Net (center crop)")
+    ax.yaxis.grid(True, color=GRID, lw=0.5); ax.set_axisbelow(True)
+    handles = ax.get_legend_handles_labels()[0] + [
+        Line2D([], [], color=INK, ls=(0, (4, 2)), lw=0.8, label="Region mean, fine"),
+        Line2D([], [], color=INK, ls=(0, (1, 1.5)), lw=0.8, label="Ridge + texture")]
+    ax.legend(handles=handles, loc="lower right", bbox_to_anchor=(1.0, 0.10), frameon=False, fontsize=FS,
+              handletextpad=0.4, borderaxespad=0.1, labelspacing=0.35)
+    style(ax)
+    F.save_panel(fig, out, dpi=dpi)
+    return rows
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--rf-per-gene", required=True)
+    ap.add_argument("--coarse-per-gene", required=True)
+    ap.add_argument("--groups", required=True, help="per_gene_delta_ci.csv (gene, group)")
+    ap.add_argument("--out-dir", required=True)
+    ap.add_argument("--dpi", type=int, default=600)
+    a = ap.parse_args()
+    print("font:", set_fonts())
+    g = pd.read_csv(a.groups)
+    groups = g[g.stratum == "independent"].set_index("gene").group
+    d = table(pd.read_csv(a.rf_per_gene), pd.read_csv(a.coarse_per_gene), groups)
+    out = Path(a.out_dir)
+    yc, yd, beat = panel_a(d, out / "fig4a_context_all.png", a.dpi)
+    print("all 20, centre:", [f"{v:.3f}" for v in yc], "dense:", [f"{v:.3f}" for v in yd], "genes > fine region:", beat,
+          f"| fine {d['Region fine'].mean():.3f} coarse {d['Region coarse'].mean():.3f} ridge+tex {d['Ridge+tex'].mean():.3f}")
+    rows = panel_b(d, out / "fig4b_context_groups.png", a.dpi)
+    for k, (y, fine, rt) in rows.items():
+        print(f"{k}: centre {[f'{v:.3f}' for v in y]}, fine region {fine:.3f}, ridge+tex {rt:.3f}")
+
+
+if __name__ == "__main__":
+    main()
