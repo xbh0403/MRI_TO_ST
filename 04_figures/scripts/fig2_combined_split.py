@@ -136,7 +136,7 @@ def panel_b(table, out, dpi):
         y = [ci_row(table, s, stat)[0] for s, _ in BINS]
         top.plot(x, y, "-", color=color, lw=1.0, zorder=2)
         top.plot(x, y, marker, ms=4.0, mfc=color, mec="white", mew=0.4, zorder=3,
-                 label="U-Net ensemble (20 genes)" if key == "unet" else "Region mean, fine")
+                 label="U-Net ensemble" if key == "unet" else "Region mean, fine")
     top.set_ylabel("Mean Pearson r")
     top.yaxis.set_major_locator(mpl.ticker.MultipleLocator(0.02))
     top.yaxis.grid(True, color=GRID, lw=0.5); top.set_axisbelow(True)
