@@ -1,6 +1,6 @@
 """Figure 4 (combined hemisphere x AP split, independent quadrant): how much in-plane MRI context the U-Net needs.
 
-U-Net ensembles (20 genes, five seeds, 120-epoch recipe) were trained on square in-plane crops of the
+U-Net ensembles (20 genes, five seeds, step-matched recipe) were trained on square in-plane crops of the
 nine coronal input slices, 0.4 mm or 2.2 mm wide, and scored two ways: centre crop (each test voxel at the
 centre of its own crop) and dense crop (test slices tiled into non-overlapping crops). The full-slice
 point is the U-Net ensemble of Figs. 2 and 3. Reference lines: the region mean at the fine CCFv3 level
@@ -63,10 +63,12 @@ def table(rf, coarse, groups):
     return d
 
 
-def ref_line(ax, y, color, ls, text, x, ha):
-    """Horizontal reference line with its label at x (left end: ha='left'; right end: ha='right')."""
+def ref_line(ax, y, color, ls, text, x, ha, below=False):
+    """Horizontal reference line with its label at x (left end: ha='left'; right end: ha='right'), above the
+    line or, with below=True, under it."""
     ax.axhline(y, color=color, ls=ls, lw=0.8, zorder=1)
-    ax.text(x, y + 0.003, f"{text} ({y:.3f})", color=color, fontsize=FS, ha=ha, va="bottom")
+    ax.text(x, y - 0.003 if below else y + 0.003, f"{text} ({y:.3f})", color=color, fontsize=FS, ha=ha,
+            va="top" if below else "bottom")
 
 
 def panel_a(d, out, dpi):
@@ -75,7 +77,7 @@ def panel_a(d, out, dpi):
     x = np.arange(len(WIDTHS))
     xl, xr = -0.30, len(WIDTHS) - 0.55
     ref_line(ax, d["Region fine"].mean(), C_FINE, (0, (4, 2)), "Region mean, fine", xl, "left")
-    ref_line(ax, d["Region coarse"].mean(), C_COARSE, (0, (4, 2)), "Region mean, coarse", xl, "left")
+    ref_line(ax, d["Region coarse"].mean(), C_COARSE, (0, (4, 2)), "Region mean, coarse", xr, "right", below=True)
     ref_line(ax, d["Ridge+tex"].mean(), C_RTEX, (0, (1, 1.5)), "Ridge + texture", xr, "right")
     yc = [d[c].mean() for _, c, _ in WIDTHS]
     yd = [d[dd].mean() for _, _, dd in WIDTHS[:-1]]
@@ -83,10 +85,8 @@ def panel_a(d, out, dpi):
     ax.plot(x[:-1], yd, "o", ms=4.2, mfc="white", mec=C_UNET, mew=0.9, zorder=3)
     ax.plot(x, yc, "-", color=C_UNET, lw=1.2, zorder=2)
     ax.plot(x, yc, "o", ms=4.6, mfc=C_UNET, mec="white", mew=0.4, zorder=3)
-    beat = [(d[c] > d["Region fine"]).sum() for _, c, _ in WIDTHS]
-    for xi, yi, n in zip(x, yc, beat):
-        ax.text(xi + 0.07, yi - 0.012, f"{n}/20", fontsize=FS, color=C_UNET, ha="left", va="top")
-    ax.set_xticks(x); ax.set_xticklabels([w for w, _, _ in WIDTHS])
+    beat = [int((d[c] > d["Region fine"]).sum()) for _, c, _ in WIDTHS]
+    ax.set_xticks(x); ax.set_xticklabels([f"{w}\n({n}/20)" for (w, _, _), n in zip(WIDTHS, beat)])
     ax.set_xlim(-0.35, len(WIDTHS) - 0.5)
     ax.set_ylim(0.48, 0.78)
     ax.yaxis.set_major_locator(mpl.ticker.MultipleLocator(0.05))
@@ -139,12 +139,17 @@ def main():
     ap.add_argument("--rf-per-gene", required=True)
     ap.add_argument("--coarse-per-gene", required=True)
     ap.add_argument("--groups", required=True, help="per_gene_delta_ci.csv (gene, group)")
+    ap.add_argument("--suffix", default=" (steps)", help="suffix of the crop and full-slice model names "
+                                                         "(' (steps)' = step-matched primary recipe; '' = older tables)")
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--dpi", type=int, default=600)
     a = ap.parse_args()
     print("font:", set_fonts())
     g = pd.read_csv(a.groups)
     groups = g[g.stratum == "independent"].set_index("gene").group
+    global WIDTHS
+    WIDTHS = [(w, c + a.suffix, (dd + a.suffix) if dd else None) for w, c, dd in WIDTHS]
+    print("models:", [c for _, c, _ in WIDTHS])
     d = table(pd.read_csv(a.rf_per_gene), pd.read_csv(a.coarse_per_gene), groups)
     out = Path(a.out_dir)
     yc, yd, beat = panel_a(d, out / "fig4a_context_all.png", a.dpi)
