@@ -1,4 +1,4 @@
-"""Figure 2a,b (combined hemisphere x AP split, 120-epoch recipe): accuracy by test region and distance.
+"""Figure 2a,b (combined hemisphere x AP split, step-matched recipe): accuracy by test region and distance.
 
   a  mean Pearson r over the 20-gene panel for each model in the three scored test regions:
      held-out slabs of the training hemisphere (same_AP), held-out slabs of the other hemisphere
@@ -68,18 +68,22 @@ def baseline_mean(summ, model, quadrant):
     return float(use.mean_r.mean()) if len(use) else np.nan
 
 
-def values(qt, summ):
-    name = {"unet": "U-Net 120", "fine": "Region fine", "coarse": "Region coarse", "ridgetex": "Ridge+tex"}
+def values(qt, summ, unet_model):
+    """Mean r per (quadrant, model) from the quadrant table; ridge and the mirror fall back to the
+    baselines summary when the table lacks them (older quadrant tables)."""
+    name = {"unet": unet_model, "fine": "Region fine", "coarse": "Region coarse", "ridgetex": "Ridge+tex",
+            "ridge": "Ridge", "mirror": "Mirror (r3)"}
+    fallback = {"ridge": "M1", "mirror": "MIR"}
     out = {}
     for q, _ in QUADRANTS:
         for key, *_ in MODELS:
-            if key in name:
-                row = qt[(qt.quadrant == q) & (qt.model == name[key])]
-                out[(q, key)] = float(row.mean_r.iloc[0]) if len(row) == 1 else np.nan
-            elif key == "ridge":
-                out[(q, key)] = baseline_mean(summ, "M1", q)
-            elif key == "mirror":
-                out[(q, key)] = baseline_mean(summ, "MIR", q) if q == "mirror" else np.nan
+            row = qt[(qt.quadrant == q) & (qt.model == name[key])]
+            v = float(row.mean_r.iloc[0]) if len(row) == 1 and pd.notna(row.mean_r.iloc[0]) else np.nan
+            if np.isnan(v) and key in fallback and summ is not None:
+                v = baseline_mean(summ, fallback[key], q)
+            if key == "unet" and np.isnan(v):
+                raise SystemExit(f"no '{unet_model}' row for {q} in the quadrant table")
+            out[(q, key)] = v if (key != "mirror" or q == "mirror") else np.nan
     return out
 
 
@@ -223,7 +227,8 @@ def panel_c(npz_path, json_path, out, dpi):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--quadrant-table", required=True)
-    ap.add_argument("--baselines-summary", required=True)
+    ap.add_argument("--baselines-summary", default=None, help="fallback for ridge/mirror if the quadrant table lacks them")
+    ap.add_argument("--unet-model", default="U-Net steps (250ep)", help="U-Net row of the quadrant table (primary recipe)")
     ap.add_argument("--ci", required=True)
     ap.add_argument("--maps-npz", default=None, help="pred_maps_section.npz (rerun session) for panel c")
     ap.add_argument("--maps-json", default=None, help="pred_maps_section.json for panel c")
@@ -231,8 +236,10 @@ def main():
     ap.add_argument("--dpi", type=int, default=600)
     a = ap.parse_args()
     print("font:", set_fonts())
-    qt, summ, table = pd.read_csv(a.quadrant_table), pd.read_csv(a.baselines_summary), pd.read_csv(a.ci)
-    vals = values(qt, summ)
+    qt, table = pd.read_csv(a.quadrant_table), pd.read_csv(a.ci)
+    summ = pd.read_csv(a.baselines_summary) if a.baselines_summary else None
+    vals = values(qt, summ, a.unet_model)
+    print("U-Net row:", a.unet_model)
     for q, _ in QUADRANTS:
         print(q, "  ".join(f"{k} {vals[(q, k)]:.3f}" for k, *_ in MODELS if not np.isnan(vals[(q, k)])))
     for s, l in BINS:
