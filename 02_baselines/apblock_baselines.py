@@ -156,8 +156,11 @@ def main():
     args = ap.parse_args()
     SPLIT = args.split
     if args.split != "apblock" and "APBLOCK_BASELINE_RUNS" not in os.environ:
-        OUT = C.LOCAL_DATA / "artifacts" / "baselines" / {"apmid": "apblock_mid",
-                                                         "aphemi": "apblock_hemi"}[args.split]
+        OUT = C.LOCAL_DATA / "artifacts" / "baselines" / ({"apmid": "apblock_mid",
+                                                          "aphemi": "apblock_hemi"}[args.split]
+                                                         + ("_full500" if C.BASELINE_PANEL == "full500" else ""))
+    elif C.BASELINE_PANEL == "full500" and "APBLOCK_BASELINE_RUNS" not in os.environ:
+        OUT = C.LOCAL_DATA / "artifacts" / "baselines" / "apblock_full500"
     if args.split == "aphemi":
         MODELS = MODELS + [("MIR", f"Bilateral mirror lookup (r<={MIRROR_RADIUS:g})", "mirror", None)]
     t0 = time.time()

@@ -18,6 +18,7 @@
 #   SPLIT=aphemi ...     # combined hemisphere x AP split: folds LH, RH (10 jobs = 2 x 5 seeds);
 #                        # default RUNS_DIR ../data/artifacts/model_runs/apblock_hemi/pilot20;
 #                        # HEMI_FOLD_LIST="LH" restricts the folds
+#   PANEL=full500 RUNS_DIR=... SPLIT=aphemi|apmid ...   # 500-gene panel (explicit RUNS_DIR)
 # The recipe is the locked one: BATCH, EPOCHS and PATIENCE must be unset.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -50,8 +51,11 @@ for v in $RECIPE_VARS TRAIN_FOLDS PANEL_FILE TARGET_STORE AP_FOLDS; do
     exit 2
   fi
 done
-if [[ "${PANEL:-pilot20}" != "pilot20" ]]; then
-  echo "run_apblock.sh: PANEL must be unset (got ${PANEL})" >&2
+# PANEL: pilot20 by default; full500 is allowed for SPLIT=apmid/aphemi with an explicit RUNS_DIR
+# (the default run directories are pilot20 ones). The panel's own store/gene list come from config.
+PANEL=${PANEL:-pilot20}
+if [[ "$PANEL" != "pilot20" ]] && ! [[ "$PANEL" == "full500" && "$SPLIT" != "apblock" && -n "${RUNS_DIR:-}" ]]; then
+  echo "run_apblock.sh: PANEL=${PANEL} needs PANEL=full500, SPLIT=apmid|aphemi and an explicit RUNS_DIR" >&2
   exit 2
 fi
 if [[ "$ARM" == "foldpanel" && -n "${RUNS_DIR:-}" ]]; then
@@ -100,10 +104,10 @@ declare -A ENV_LINES
 for f in "${folds[@]}"; do
   if [[ "$SPLIT" == "apmid" ]]; then
     rd=${RUNS_DIR:-$(cd .. && pwd)/data/artifacts/model_runs/apblock_mid/pilot20}
-    ENV_LINES[$f]="export SPLIT=apmid PANEL=pilot20 RUNS_DIR=$(printf %q "$rd")"
+    ENV_LINES[$f]="export SPLIT=apmid PANEL=$PANEL RUNS_DIR=$(printf %q "$rd")"
   elif [[ "$SPLIT" == "aphemi" ]]; then
     rd=${RUNS_DIR:-$(cd .. && pwd)/data/artifacts/model_runs/apblock_hemi/pilot20}
-    ENV_LINES[$f]="export SPLIT=aphemi PANEL=pilot20 RUNS_DIR=$(printf %q "$rd") SPLIT_FOLDS=$f"
+    ENV_LINES[$f]="export SPLIT=aphemi PANEL=$PANEL RUNS_DIR=$(printf %q "$rd") SPLIT_FOLDS=$f"
   elif [[ "$ARM" == "locked" ]]; then
     rd=${RUNS_DIR:-$(cd .. && pwd)/data/artifacts/model_runs/apblock/pilot20}
     ENV_LINES[$f]="export SPLIT=apblock PANEL=pilot20 RUNS_DIR=$(printf %q "$rd") AP_FOLDS=$f"

@@ -62,5 +62,50 @@ class TrainDispatchTest(unittest.TestCase):
                              "prepare_split_fold:aphemi:RH")
 
 
+RF_SCRIPT = r'''
+import sys
+from unittest import mock
+import receptive_field_ablation as R
+
+class Reached(Exception):
+    pass
+
+def builder(fid, view, context, target_indices=None):
+    raise Reached(f"prepare_split_fold:{fid}")
+
+def hemi(side, view, context, target_indices=None):
+    raise Reached(f"prepare_fold:{side}")
+
+class FD:
+    train_k_set, test_k_set, buffer_k_set = {1}, {9}, {5}
+
+with mock.patch.object(R, "prepare_split_fold", builder), mock.patch.object(R, "prepare_fold", hemi), \
+        mock.patch("data.split_fold_definitions", lambda: {"LH": FD(), "RH": FD()}), \
+        mock.patch.object(sys, "argv", ["rf", "--field", "8", "--seed", "0", "--out-root",
+                                        sys.argv[1], *sys.argv[2:]]):
+    try:
+        R.main()
+    except Reached as e:
+        print("REACHED", e)
+'''
+
+
+class ReceptiveFieldDispatchTest(unittest.TestCase):
+    def _run(self, *extra, **env):
+        base = {k: v for k, v in os.environ.items()
+                if k not in ("SPLIT", "RUNS_DIR", "SPLIT_FOLDS", "CUDA_VISIBLE_DEVICES")}
+        base.update(env, CUDA_VISIBLE_DEVICES="")
+        with tempfile.TemporaryDirectory() as tmp:
+            out = subprocess.run([sys.executable, "-c", RF_SCRIPT, tmp, *extra], cwd=HERE,
+                                 env={**base, **({"RUNS_DIR": tmp} if env.get("SPLIT") else {})},
+                                 capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr[-2000:])
+        return [l.split(" ", 1)[1] for l in out.stdout.splitlines() if l.startswith("REACHED")]
+
+    def test_rf_dispatch(self):
+        self.assertEqual(self._run(), ["prepare_fold:left"])
+        self.assertEqual(self._run("--folds", "RH", SPLIT="aphemi"), ["prepare_split_fold:RH"])
+
+
 if __name__ == "__main__":
     unittest.main()
