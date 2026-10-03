@@ -28,6 +28,7 @@ mpl.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import font_manager
 from matplotlib.patches import Patch
+from mpl_toolkits.mplot3d import proj3d
 
 import figs2_common as F
 from modeling.shared.config import HEMISPHERE_BUFFER_VOXELS, VOXEL_50UM
@@ -104,12 +105,12 @@ def main():
     ap.add_argument("--run-dir", required=True, help="an aphemi member directory, e.g. "
                     "data/artifacts/model_runs/apblock_hemi/pilot20_steps/coronal_ctx4_d2_s0")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--explode-mm", type=float, default=3.0, help="extra LR gap between the hemispheres")
-    ap.add_argument("--elev", type=float, default=65.0)
-    ap.add_argument("--azim", type=float, default=6.0)
+    ap.add_argument("--explode-mm", type=float, default=4.5, help="extra LR gap between the hemispheres")
+    ap.add_argument("--elev", type=float, default=55.0)
+    ap.add_argument("--azim", type=float, default=-118.0)
     ap.add_argument("--n-points", type=int, default=400000)
     ap.add_argument("--size", type=float, default=1.0)
-    ap.add_argument("--zoom", type=float, default=1.45)
+    ap.add_argument("--zoom", type=float, default=1.08)
     ap.add_argument("--width-mm", type=float, default=66.0)
     ap.add_argument("--dpi", type=int, default=600)
     a = ap.parse_args()
@@ -130,6 +131,7 @@ def main():
         xyz[:, 1] += shift
         pts.append(xyz); cols.append(vol[ijk[:, 0], ijk[:, 1], ijk[:, 2]])
     xyz, code = np.concatenate(pts), np.concatenate(cols)
+    split_y = (mid + 0.5) * VOXEL_50UM
     keep = code >= 0
     xyz, code = xyz[keep], code[keep]
     rng = np.random.default_rng(0)
@@ -138,23 +140,38 @@ def main():
         xyz, code = xyz[sel], code[sel]
     palette = np.array([mpl.colors.to_rgb(r[2]) for r in ROLES])
 
-    fig_h = a.width_mm * 1.30
+    fig_h = a.width_mm * 1.18
     fig = plt.figure(figsize=(a.width_mm * MM, fig_h * MM))
-    ax = fig.add_axes((0.10, 0.38, 0.88, 0.52), projection="3d")
+    ax = fig.add_axes((0.0, 0.43, 1.0, 0.55), projection="3d")
     ax.scatter(xyz[:, 0], xyz[:, 1], xyz[:, 2], c=palette[code], s=a.size, marker="o", linewidths=0,
                depthshade=True, rasterized=True)
     lo, hi = xyz.min(axis=0), xyz.max(axis=0)
     ax.set_xlim(lo[0], hi[0]); ax.set_ylim(lo[1], hi[1]); ax.set_zlim(lo[2], hi[2])
     ax.set_box_aspect(tuple(hi - lo), zoom=a.zoom); ax.view_init(elev=a.elev, azim=a.azim)
     ax.set_axis_off(); ax.set_proj_type("ortho")
-    # hemisphere labels above each half (figure coordinates) and an anterior arrow
-    fig.text(0.36, 0.99, "Left\n(training side)", ha="center", va="top", fontsize=FS,
-             fontweight="bold", color=ROLES[0][2])
-    fig.text(0.76, 0.99, "Right\n(never seen)", ha="center", va="top", fontsize=FS,
-             fontweight="bold", color=ROLES[5][2])
-    fig.patches.append(mpl.patches.FancyArrowPatch((0.05, 0.62), (0.05, 0.78), transform=fig.transFigure,
-                                                   arrowstyle="-|>", mutation_scale=7, lw=0.8, color="#444"))
-    fig.text(0.05, 0.79, "anterior", ha="center", va="bottom", fontsize=FS, color="#444")
+    # hemisphere labels placed at each half's projected outline, and an anterior arrow, in screen space
+    fig.canvas.draw()
+    def screen(p3):
+        x2, y2, _ = proj3d.proj_transform(*p3, ax.get_proj())
+        return fig.transFigure.inverted().transform(ax.transData.transform((x2, y2)))
+    halves = [(xyz[:, 1] < split_y, "Left (training side)", ROLES[0][2]),
+              (xyz[:, 1] >= split_y, "Right (never seen)", ROLES[5][2])]
+    for sel, text, colr in halves:
+        q = xyz[sel]
+        sx = np.array([screen(p) for p in q[::200]])
+        if text.startswith("Left"):                # near half: label below its lowest point
+            fx, fy = sx[:, 0].mean(), sx[:, 1].min() - 0.015; va = "top"; near_label_y = fy
+        else:                                      # far half: label above its highest point
+            fx, fy = sx[:, 0].mean(), sx[:, 1].max() + 0.015; va = "bottom"
+        fig.text(fx, fy, text, ha="center", va=va, fontsize=FS, fontweight="bold", color=colr)
+    # anterior arrow along the projected AP axis, under the near half's label
+    d = screen((0.0, lo[1], lo[2])) - screen((F.EXTENT[0], lo[1], lo[2]))
+    d = d / np.hypot(*d) * 0.16
+    x0, y0 = 0.30, near_label_y - 0.06
+    fig.patches.append(mpl.patches.FancyArrowPatch((x0 - d[0] / 2, y0 - d[1] / 2), (x0 + d[0] / 2, y0 + d[1] / 2),
+                                                   transform=fig.transFigure, arrowstyle="-|>",
+                                                   mutation_scale=7, lw=0.8, color="#444"))
+    fig.text(x0 + d[0] / 2 - 0.01, y0 + d[1] / 2, "anterior", ha="right", va="center", fontsize=FS, color="#444")
 
     # legend in three groups
     groups = []

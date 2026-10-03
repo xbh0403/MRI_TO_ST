@@ -55,6 +55,9 @@ plt.rcParams.update({
 C_IN, C_IN_EDGE, C_IN_KEY = "#3775BA", "#5E93CF", "#173F73"     # input slices (blue, as in panel d)
 C_OUT, C_OUT_EDGE = "#2A9D78", "#17694F"                          # output maps (teal green)
 C_SHELL = "#8C8C8C"
+C_RF = "#D95F02"                                                  # receptive field / output voxel
+RF_VOX = 44          # in-plane receptive field of the U-Net's convolutions (model.py: depth 2, two 3x3
+                     # convolutions per level): 5 -> 6 -> 14 -> 16 -> 32 -> 40 -> 44 voxels = 2.2 mm
 
 VOX = VOXEL_50UM
 ELEV, AZIM = 20.0, -118.0                    # camera at the animal's anterior-left
@@ -91,6 +94,26 @@ def card(ax, k_pos, outline, face, fill, edge, lw, zorder, face_alpha=0.0, fill_
                            facecolor=mpl.colors.to_rgba(fill, fill_alpha),
                            edgecolor=edge if sil_lw > 0 else "none", linewidths=sil_lw)
     sil.set_zorder(zorder + 0.5); ax.add_collection3d(sil)
+
+
+def rf_centre(k):
+    """(y, z) mm of the marked output voxel: the centroid of slice k's left hemisphere."""
+    s = B[k].copy(); s[np.arange(LR_N) > LMAX] = False
+    i, j = np.nonzero(s)
+    return (i.mean() + 0.5) * VOX, (j.mean() + 0.5) * VOX
+
+
+def rf_box(ax, x0, x1, yc, zc, zorder):
+    """Edges of the receptive-field box: RF_VOX x RF_VOX voxels in-plane, from AP x0 to x1 (mm)."""
+    h = RF_VOX / 2 * VOX
+    sq = [(yc - h, zc - h), (yc + h, zc - h), (yc + h, zc + h), (yc - h, zc + h), (yc - h, zc - h)]
+    for x in (x0, x1):
+        ax.plot([x] * 5, [p[0] for p in sq], [p[1] for p in sq], color=C_RF, lw=0.9, zorder=zorder)
+    for y, z in sq[:4]:
+        ax.plot([x0, x1], [y, y], [z, z], color=C_RF, lw=0.6, zorder=zorder)
+    face = Poly3DCollection([[(x1, p[0], p[1]) for p in sq[:4]]], facecolor=mpl.colors.to_rgba(C_RF, 0.18),
+                            edgecolor="none")
+    face.set_zorder(zorder - 0.1); ax.add_collection3d(face)
 
 
 def _boundary(mask):
@@ -162,6 +185,7 @@ def main():
     ap.add_argument("--spacing", type=int, default=4,
                     help="Drawn spacing of the input slices in voxels (true spacing is 1; not to scale).")
     ap.add_argument("--n-cards", type=int, default=5, help="Cards in the output deck (one per gene).")
+    ap.add_argument("--no-rf", action="store_true", help="omit the receptive field box / output voxel dot")
     ap.add_argument("--elev", type=float, default=ELEV)
     ap.add_argument("--azim", type=float, default=AZIM, help="-118: camera at the animal's anterior-left.")
     a = ap.parse_args()
@@ -194,6 +218,15 @@ def main():
             card(ax, k0 + 3 * j, outline, "white", col, C_OUT_EDGE, 1.0 if j == 0 else 0.6, 2 + n,
                  face_alpha=1.0, fill_alpha=1.0)
 
+    if not a.no_rf:                                              # one output voxel and what it sees
+        yc, zc = rf_centre(k0)
+        if a.mode == "input":
+            rf_box(ax, (k0 - a.ctx * a.spacing + 0.5) * VOX, (k0 + a.ctx * a.spacing + 0.5) * VOX, yc, zc, 40)
+            ax.scatter([(k0 + 0.5) * VOX], [yc], [zc], s=6, c=C_RF, edgecolors="white", linewidths=0.3,
+                       depthshade=False, zorder=41)              # the voxel being predicted
+        else:
+            ax.scatter([(k0 + 0.5) * VOX], [yc], [zc], s=9, c=C_RF, edgecolors="white", linewidths=0.4,
+                       depthshade=False, zorder=40)
     setup3d(ax, a.elev, a.azim)
     check_camera(ax, a.elev, a.azim)
     if a.inset:

@@ -56,6 +56,9 @@ NODE_W = 40.0                            # printed width of the brain insets
 LW_ARROW, LW_SKIP, MS = 1.0, 0.8, 7.0    # pt, pt, arrowhead mutation scale
 
 
+RF = "#D95F02"                                # receptive field box / output voxel (inset colour)
+
+
 def _rgb(h):
     h = h.lstrip("#")
     return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
@@ -232,11 +235,15 @@ def build(asset_in, asset_out, interp="antialiased", report=True):
     text_lines(ax, S["in"]["xc"], S["in"]["yb"] - 0.7, [
         ("6 contrasts × 9 coronal slices", FS, "bold", TXT),
         ("(54 channels; slice spacing not to scale)", FS_SMALL, "normal", GREY),
-        ("54 × 228 × 160", FS_SMALL, "normal", GREY)])
+        ("54 × 228 × 160", FS_SMALL, "normal", GREY),
+        ("other hemisphere set to 0", FS_SMALL, "normal", GREY),
+        ("box: what one output voxel sees,", FS_SMALL, "normal", RF),
+        ("2.2 × 2.2 mm × 9 slices", FS_SMALL, "normal", RF)])
     text_lines(ax, S["out"]["xc"], S["out"]["yb"] - 0.7, [
         ("one map per gene", FS, "bold", TXT),
         ("G × 228 × 160 (G = 20 or 500)", FS_SMALL, "normal", GREY),
-        ("× 5 seeds, averaged", FS, "bold", TXT)])
+        ("× 5 seeds, averaged", FS, "bold", TXT),
+        ("dot: that output voxel", FS_SMALL, "normal", RF)])
 
     # data flow into the first block and out through the 1x1 convolution head
     arrow(ax, (S["in"]["fR"] + 0.6, ym), (S["e0"]["fL"] - 0.4, ym), FLOW, lw=0.9)
