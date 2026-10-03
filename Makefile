@@ -186,6 +186,7 @@ figure1:
 	$(PYTHON) $(FIGS)/fig1_expression_map.py --out $(FIGOUT)/fig1/fig1c_expression_map.png \
 		--gene Mog --section C57BL6J-638850.36
 	$(PYTHON) $(FIGS)/fig_hemisphere_transfer.py --out $(FIGOUT)/fig1/fig1d_hemisphere_split.png --ap-mm 7.5
+	$(PYTHON) $(FIGS)/fig1_split_schematic.py --out $(FIGOUT)/fig1/fig1d_split_quadrants.png
 	$(PYTHON) $(FIGS)/fig_input_coronal_2p5d.py --mode input --inset --out $(FIGOUT)/fig1/assets/unet_in.png
 	$(PYTHON) $(FIGS)/fig_input_coronal_2p5d.py --mode output --inset --out $(FIGOUT)/fig1/assets/unet_out.png
 	$(PYTHON) $(FIGS)/unet_architecture.py --out $(FIGOUT)/fig1/fig1e_unet.png \
