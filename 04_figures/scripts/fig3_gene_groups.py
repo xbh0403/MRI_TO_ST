@@ -13,8 +13,9 @@ positively with T2w or negatively with FA.
   b  per-gene Pearson r of the U-Net against the region mean (independent quadrant)
   c  group mean delta r with 95% block-bootstrap intervals in the three scored quadrants
 
-Inputs (rerun session, 120-epoch recipe): per_gene_delta_ci.csv and bootstrap_ci.csv from
-data/artifacts/model_runs/apblock_hemi/pilot20/bootstrap/.
+Inputs (rerun session, step-matched recipe): per_gene_delta_ci.csv and bootstrap_ci.csv from
+data/artifacts/model_runs/apblock_hemi/pilot20_steps/bootstrap/ (--interval bca). All means are diamonds:
+group means coloured by group, the mean over all 20 genes (c) gray.
 """
 import argparse
 from pathlib import Path
@@ -133,7 +134,7 @@ def panel_b(genes, out, dpi):
     n = genes.group.value_counts()
     handles = [Line2D([], [], marker="o", ls="", ms=3.8, mfc=C_WM, mec="white", label=f"White-matter genes (n = {n['WM']})"),
                Line2D([], [], marker="o", ls="", ms=3.8, mfc=C_GM, mec="white", label=f"Gray-matter genes (n = {n['GM']})"),
-               Line2D([], [], marker="s", ls="", ms=3.8, mfc=C_ALL, mec="white", label="All 20 genes (c)"),
+               Line2D([], [], marker="D", ls="", ms=4.0, mfc=C_ALL, mec=INK, mew=0.5, label="All 20 genes (c)"),
                Line2D([], [], marker="D", ls="", ms=4.0, mfc="white", mec=INK, mew=0.5, label="Group mean, 95% CI (a, c)"),
                Line2D([], [], ls=(0, (3, 2)), color=C_ALL, lw=0.7, label="Equal r (b)")]
     fig.legend(handles=handles, loc="center left", bbox_to_anchor=((12.0 + side + 6.0) / 105, 0.55), frameon=False,
@@ -151,10 +152,7 @@ def panel_c(table, out, dpi):
         for key, color, stat in (("WM", C_WM, "delta_r_WM"), ("ALL", C_ALL, "delta_r"), ("GM", C_GM, "delta_r_GM")):
             est, lo, hi = ci(table, q, stat)
             ax.plot([lo, hi], [i + offs[key]] * 2, color=color, lw=1.2, solid_capstyle="butt")
-            if key == "ALL":
-                ax.plot(est, i + offs[key], "s", ms=3.6, mfc=color, mec="white", mew=0.4)
-            else:
-                ax.plot(est, i + offs[key], "D", ms=4.0, mfc=color, mec=INK, mew=0.5)
+            ax.plot(est, i + offs[key], "D", ms=4.0, mfc=color, mec=INK, mew=0.5)
     ax.set_yticks(range(len(QUADRANTS)))
     ax.set_yticklabels([l for _, l in QUADRANTS], fontsize=FS)
     ax.set_ylim(len(QUADRANTS) - 0.55, -0.55)

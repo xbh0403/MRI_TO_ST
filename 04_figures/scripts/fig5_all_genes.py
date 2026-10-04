@@ -5,10 +5,11 @@
      positive with MTR or FA; gray matter: positive with T2w or negative with FA; other genes
      unassigned); the 20 panel genes are outlined
   b  distribution of per-gene delta r (model minus fine region mean) for the joint U-Net ensemble
-     (500 genes) and the single-gene U-Nets, with their means; ticks mark the 20 panel genes
+     (500 genes) and the single-gene U-Nets, with their means; black ticks mark the 20 panel genes
      (single-gene U-Nets)
   c  mean r of 10,000 random sets of 20 genes in the joint U-Net ensemble (500 genes), against the
-     20-gene panel in the same model
+     20-gene panel in the same model (black line); the bins start below the smallest set mean, so
+     all sets are drawn
 
 Inputs (rerun session): ablations_aphemi/single_gene_full500_steps/evaluation/per_gene.csv (all models per
 gene and quadrant) and model_runs/apblock_hemi/full500_steps/random_subset/random_subset_summary.json
@@ -31,7 +32,8 @@ MM = 1 / 25.4
 FS = 7.0
 INK, GRID, ZERO = "#222222", "#E3E3E3", "#7F7F7F"
 C_WM, C_GM, C_OTHER = "#1B9E77", "#D95F02", "#BDBDBD"
-C_JOINT, C_SINGLE, C_PANEL = "#C25478", "#3B75AF", "#6A51A3"
+C_JOINT, C_SINGLE = "#C25478", "#3B75AF"
+C_PANEL = INK                    # panel genes: black in a, b and c (a non-model colour)
 QUAD = "independent"
 
 
@@ -109,8 +111,13 @@ def panel_c(d, panel, n_sets, seed, out, dpi):
     pv = float(r.loc[panel].mean())
     fig = plt.figure(figsize=(58 * MM, 60 * MM))
     ax = fig.add_axes((0.19, 0.15, 0.76, 0.78))
-    cnt, _, _ = ax.hist(null, bins=np.arange(0.30, 0.70, 0.01), color="#BDBDBD", edgecolor="white", lw=0.3)
+    lo, hi = np.floor(null.min() / 0.01) * 0.01, np.ceil(max(null.max(), pv) / 0.01) * 0.01 + 0.01
+    bins = np.arange(round(lo / 0.01), round(hi / 0.01) + 1) * 0.01   # every set lies inside the bins
+    cnt, _, _ = ax.hist(null, bins=bins, color="#BDBDBD", edgecolor="white", lw=0.3)
+    if int(cnt.sum()) != n_sets:
+        raise SystemExit(f"histogram holds {int(cnt.sum())} of {n_sets} random sets")
     ax.set_ylim(0, cnt.max() * 1.35)
+    ax.set_xlim(bins[0] - 0.01, max(0.70, bins[-1] + 0.03))     # room right of the panel line
     ax.axvline(pv, color=C_PANEL, lw=1.4)
     ax.text(pv - 0.006, ax.get_ylim()[1] * 0.55, f"20-gene\npanel\n{pv:.3f}", color=C_PANEL, ha="right", va="center", fontsize=FS)
     ax.text(0.03, 0.97, f"{n_sets:,} random\nsets of 20 genes", transform=ax.transAxes, ha="left", va="top", fontsize=FS,

@@ -36,10 +36,11 @@ Panels are drawn at print size for a 180 mm wide, two-column figure (7 pt text, 
 title and no panel letter, and saved with figs2_common.save_panel (PNG + SVG + PDF). --out also gets a
 PNG preview of the four panels together, lettered a-d; panel files go next to it (or into --outdir).
 
-Colour: the manuscript's shared palette (fig2, fig3, S1) with one hue per model, U-Net (500 genes)
-rose, single-gene U-Nets mint, U-Net (20 genes) lavender (also the 20-gene panel stars, as in fig3); the
-crop-trained U-Nets of panel a are ink. Rose and mint are hard to tell apart with red-green colour
-blindness, so every model is also named by text, line style, marker or hatching.
+Colour: the model colours of the main figures, one hue per model (light tints of the same hue for fills):
+U-Net (500 genes) rose #C25478, single-gene U-Nets blue #3B75AF, U-Net (20 genes) purple #6A51A3. The
+crop-trained U-Nets of panel a are purple too, as in main Fig. 4a, with the full-slice U-Net ensemble as a
+dotted purple line. The 20-gene panel stars are black (a non-model colour, as main Fig. 5a's black open
+circles). Every model is also named by text, line style, marker or hatching.
 
     python fig4_ablations.py --out ../generated/fig4/fig4.png
 """
@@ -78,16 +79,16 @@ mpl.rcParams.update({
 })
 
 # Shared manuscript palette: fill and dark edge of each hue.
-INK = "#27364A"
+INK = "#222222"
 GREY, GREY_D = "#A8B1BA", "#65727E"
-MINT, MINT_D = "#A9D8C7", "#3F7B68"
-ROSE, ROSE_D = "#E7ADC2", "#98546D"
-LAV, LAV_D = "#C4B4DF", "#66558C"
-GRID = "#E3E6EA"
+BLUE, BLUE_D = "#B5CDE6", "#3B75AF"           # single-gene U-Nets
+ROSE, ROSE_D = "#E6B3C5", "#C25478"           # joint 500-gene U-Net
+PUR, PUR_D = "#CBC0E6", "#6A51A3"             # U-Net (20 genes) and the crop-trained U-Nets of panel a
+GRID = "#E3E3E3"
 MODEL_COLOURS = {"U-Net (500 genes)": (ROSE, ROSE_D),
-                 "single-gene U-Nets": (MINT, MINT_D),
-                 "U-Net (20 genes)": (LAV, LAV_D)}
-PANEL_STAR = (LAV, LAV_D)     # the 20-gene panel, as in fig3
+                 "single-gene U-Nets": (BLUE, BLUE_D),
+                 "U-Net (20 genes)": (PUR, PUR_D)}
+PANEL_STAR = (INK, "white")   # the 20-gene panel: black stars (non-model colour), as in fig3
 
 ART = REPO_ROOT / "data" / "artifacts" / "ablations"
 RF_CENTER = ART / "receptive_field_groupnorm_center_eval" / "receptive_field_ablation.csv"
@@ -182,10 +183,10 @@ def draw_receptive_field(ax, d):
     x = c["width_mm"].to_numpy()
     ax.yaxis.grid(True, color=GRID, lw=LW_REF)
     ax.set_axisbelow(True)
-    ax.axhline(full_r, color=LAV_D, lw=1.0, ls=(0, (1, 1.4)), zorder=2)
-    ax.plot(s["width_mm"], s["mean_r"], color=INK, lw=0.9, ls=(0, (3.5, 2)), marker="o", ms=3.8,
-            mfc="white", mec=INK, mew=0.8, zorder=3, label="Dense crop")
-    ax.plot(x, c["mean_r"], color=INK, lw=1.2, marker="o", ms=4.2, mfc=INK, mec="white", mew=0.5,
+    ax.axhline(full_r, color=PUR_D, lw=1.0, ls=(0, (1, 1.4)), zorder=2)
+    ax.plot(s["width_mm"], s["mean_r"], color=PUR_D, lw=0.9, ls=(0, (3.5, 2)), marker="o", ms=3.8,
+            mfc="white", mec=PUR_D, mew=0.8, zorder=3, label="Dense crop")
+    ax.plot(x, c["mean_r"], color=PUR_D, lw=1.2, marker="o", ms=4.2, mfc=PUR_D, mec="white", mew=0.5,
             zorder=4, label="Center crop")
     ax.set_xscale("log")
     ax.xaxis.set_major_locator(FixedLocator(x))
@@ -226,7 +227,7 @@ def draw_pairs(ax, d, metric):
     ax.scatter(x[rest], y[rest], s=DOT_S, marker="o", facecolor=GREY, edgecolor="none", alpha=0.8,
                zorder=2, rasterized=True)
     ax.scatter(x[in20 & ~below], y[in20 & ~below], s=STAR_S, marker="*", facecolor=PANEL_STAR[0],
-               edgecolor=PANEL_STAR[1], linewidth=STAR_LW, zorder=4)
+               edgecolor=PANEL_STAR[1], linewidth=0.4, zorder=4)
     # Ticks at the multiples of 0.2 above lo: none at the corner, where the x and y labels would collide.
     ticks = np.round(np.arange(np.floor(lo / 0.2 + 1e-9) + 1, np.floor(hi / 0.2 + 1e-9) + 1) * 0.2, 6)
     ax.xaxis.set_major_locator(FixedLocator(ticks))
@@ -247,7 +248,7 @@ def draw_pairs(ax, d, metric):
                 f"{g} ({v:.3f})" for g, v in zip(t.loc[hit, "gene"], y[hit]))
                 + f" would reach the floor markers above {lo:g}; lower R2_FLOOR")
         ax.scatter(x[below], np.full(int(below.sum()), lo), s=FLOOR_S, marker="v", facecolor="white",
-                   edgecolor=np.where(in20[below], PANEL_STAR[1], GREY_D), linewidth=FLOOR_LW,
+                   edgecolor=np.where(in20[below], PANEL_STAR[0], GREY_D), linewidth=FLOOR_LW,
                    zorder=5, clip_on=False,
                    transform=offset_copy(ax.transData, fig=ax.figure, y=lift, units="points"))
         n = int(below.sum())
@@ -265,7 +266,7 @@ def draw_pairs(ax, d, metric):
                     linespacing=1.3, zorder=6,
                     bbox=dict(boxstyle="square,pad=0.1", facecolor="white", edgecolor="none"))
     top = ax.transAxes.inverted().transform(means.get_window_extent(ax.figure.canvas.get_renderer()))[1, 1]
-    star = Line2D([], [], ls="none", marker="*", ms=6.5, mfc=PANEL_STAR[0], mec=PANEL_STAR[1], mew=0.5,
+    star = Line2D([], [], ls="none", marker="*", ms=6.5, mfc=PANEL_STAR[0], mec=PANEL_STAR[1], mew=0.4,
                   label="20-gene panel")
     ax.legend(handles=[star], loc="lower right", bbox_to_anchor=(0.98, top),
               bbox_transform=offset_copy(ax.transAxes, fig=ax.figure, y=2.5, units="points"),

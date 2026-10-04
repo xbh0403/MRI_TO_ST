@@ -1,4 +1,4 @@
-"""Fig. 1e: schematic of the 2.5D U-Net, drawn at its print size (about 180 x 65 mm).
+"""Fig. 1d: schematic of the 2.5D U-Net, drawn at its print size (about 180 x 65 mm).
 
 3D-slab style after PlotNeuralNet (as in Sci Rep 41598-025-20957 Fig. 2) with a pastel palette.
 Every number is read off the model code in 03_models (and checked with a forward pass of
@@ -19,7 +19,7 @@ size with 6.5-7 pt text, and saved by figs2_common.save_panel as PNG + SVG + PDF
 brain insets are PNG assets from fig_input_coronal_2p5d.py --inset (--mode input / --mode output),
 which `make figure1` builds first.
 
-    python unet_architecture.py --out fig1e_unet.png --asset-in assets/unet_in.png --asset-out assets/unet_out.png
+    python unet_architecture.py --out fig1d_unet.png --asset-in assets/unet_in.png --asset-out assets/unet_out.png
 """
 import argparse
 from itertools import combinations

@@ -3,17 +3,18 @@
 U-Net ensembles (20 genes, five seeds, step-matched recipe) were trained on square in-plane crops of the
 nine coronal input slices, 0.4 mm or 2.2 mm wide, and scored two ways: centre crop (each test voxel at the
 centre of its own crop) and dense crop (test slices tiled into non-overlapping crops). The full-slice
-point is the U-Net ensemble of Figs. 2 and 3. Reference lines: the region mean at the fine CCFv3 level
+point is the U-Net ensemble of Figs. 2 and 3, trained and scored on whole slices; it ends the centre-crop
+line but has its own marker (open square) and legend entry ("U-Net, whole slice"). Reference lines: the region mean at the fine CCFv3 level
 and at 15 coarse classes (atlas labels, no MRI) and ridge regression with local texture features.
 
   a  mean Pearson r over the 20 genes by context width, with the number of genes whose r exceeds the
      fine region mean printed at each centre-crop point
-  b  the same for the white-matter and gray-matter genes (centre crop), each with its own fine region
+  b  the same for the white-matter and gray-matter genes (centre crop and whole slice), each with its own fine region
      mean and ridge + texture as reference lines
 
-Inputs (rerun session): ablations_aphemi/receptive_field/quadrant_table_per_gene.csv (RF crops, full
+Inputs (rerun session): ablations_aphemi/receptive_field_steps/quadrant/quadrant_table_per_gene.csv (RF crops, full
 slice, fine region mean, ridge + texture), baselines/apblock_hemi_coarse/quadrant_table_per_gene.csv
-(coarse region mean) and the gene groups from model_runs/apblock_hemi/pilot20/bootstrap/per_gene_delta_ci.csv.
+(coarse region mean) and the gene groups from model_runs/apblock_hemi/pilot20_steps/bootstrap/per_gene_delta_ci.csv.
 """
 import argparse
 from pathlib import Path
@@ -35,6 +36,7 @@ C_WM, C_GM = "#1B9E77", "#D95F02"
 WIDTHS = [("0.4 mm", "RF 0.4 mm center", "RF 0.4 mm dense"), ("2.2 mm", "RF 2.2 mm center", "RF 2.2 mm dense"),
           ("Full slice", "Full slice", None)]
 QUAD = "independent"
+WHOLE = dict(marker="s", ms=4.2)   # full-slice point: open square (whole-slice inference, not a crop)
 
 
 def set_fonts():
@@ -84,7 +86,8 @@ def panel_a(d, out, dpi):
     ax.plot(x[:-1], yd, ls=(0, (3, 2)), color=C_UNET, lw=1.0, zorder=2)
     ax.plot(x[:-1], yd, "o", ms=4.2, mfc="white", mec=C_UNET, mew=0.9, zorder=3)
     ax.plot(x, yc, "-", color=C_UNET, lw=1.2, zorder=2)
-    ax.plot(x, yc, "o", ms=4.6, mfc=C_UNET, mec="white", mew=0.4, zorder=3)
+    ax.plot(x[:-1], yc[:-1], "o", ms=4.6, mfc=C_UNET, mec="white", mew=0.4, zorder=3)
+    ax.plot(x[-1], yc[-1], WHOLE["marker"], ms=WHOLE["ms"], mfc="white", mec=C_UNET, mew=1.0, zorder=3)
     beat = [int((d[c] > d["Region fine"]).sum()) for _, c, _ in WIDTHS]
     ax.set_xticks(x); ax.set_xticklabels([f"{w}\n({n}/20)" for (w, _, _), n in zip(WIDTHS, beat)])
     ax.set_xlim(-0.35, len(WIDTHS) - 0.5)
@@ -95,8 +98,10 @@ def panel_a(d, out, dpi):
     ax.yaxis.grid(True, color=GRID, lw=0.5); ax.set_axisbelow(True)
     handles = [Line2D([], [], color=C_UNET, lw=1.2, marker="o", ms=4.2, mfc=C_UNET, mec="white", label="U-Net, center crop"),
                Line2D([], [], color=C_UNET, lw=1.0, ls=(0, (3, 2)), marker="o", ms=4.0, mfc="white", mec=C_UNET,
-                      label="U-Net, dense crop")]
-    ax.legend(handles=handles, loc="lower right", bbox_to_anchor=(1.0, 0.12), frameon=False, fontsize=FS,
+                      label="U-Net, dense crop"),
+               Line2D([], [], ls="", marker=WHOLE["marker"], ms=WHOLE["ms"], mfc="white", mec=C_UNET, mew=1.0,
+                      label="U-Net, whole slice")]
+    ax.legend(handles=handles, loc="lower right", bbox_to_anchor=(1.0, 0.15), frameon=False, fontsize=FS,
               handletextpad=0.4, borderaxespad=0.1)
     style(ax)
     F.save_panel(fig, out, dpi=dpi)
@@ -115,14 +120,15 @@ def panel_b(d, out, dpi):
         ax.axhline(g["Ridge+tex"].mean(), color=color, ls=(0, (1, 1.5)), lw=0.8, zorder=1)
         y = [g[c].mean() for _, c, _ in WIDTHS]
         ax.plot(x, y, "-", color=color, lw=1.2, zorder=2)
-        ax.plot(x, y, "o", ms=4.6, mfc=color, mec="white", mew=0.4, zorder=3, label=f"{name} (n = {len(g)})")
+        ax.plot(x[:-1], y[:-1], "o", ms=4.6, mfc=color, mec="white", mew=0.4, zorder=3, label=f"{name} (n = {len(g)})")
+        ax.plot(x[-1], y[-1], WHOLE["marker"], ms=WHOLE["ms"], mfc="white", mec=color, mew=1.0, zorder=3)
         rows[key] = (y, g["Region fine"].mean(), g["Ridge+tex"].mean())
     ax.set_xticks(x); ax.set_xticklabels([w for w, _, _ in WIDTHS])
     ax.set_xlim(-0.35, len(WIDTHS) - 0.5)
     ax.set_ylim(0.40, 0.80)
     ax.yaxis.set_major_locator(mpl.ticker.MultipleLocator(0.05))
     ax.set_ylabel("Mean Pearson r")
-    ax.set_xlabel("In-plane context of the U-Net (center crop)")
+    ax.set_xlabel("In-plane context of the U-Net")
     ax.yaxis.grid(True, color=GRID, lw=0.5); ax.set_axisbelow(True)
     handles = ax.get_legend_handles_labels()[0] + [
         Line2D([], [], color=INK, ls=(0, (4, 2)), lw=0.8, label="Region mean, fine"),

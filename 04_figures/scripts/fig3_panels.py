@@ -8,7 +8,7 @@ print size for a 180 mm-wide figure (three panels per row) and carrying no title
                             mean (solid) and median (dashed) marked; number of genes with r > 0
   b  fig3b_R2_distribution  the same for R²; number of genes with R² > 0
   c  fig3c_r_vs_R2          per-gene Pearson r against R²; the genes of the 20-gene panel highlighted
-                            (lavender stars) and the best and worst of them (by r in this model) named
+                            (black stars) and the best and worst of them (by r in this model) named
 
 Per-gene values: Pearson r and R² on the held-out hemisphere, averaged over the two transfer
 directions (04_figures/source_data/full500_per_gene_metrics.csv, `make source-data`). Every printed
@@ -18,9 +18,9 @@ Not drawn: the random-subset null (10,000 random 20-gene subsets). data/artifact
 holds only the summary of their means (random_subset_summary.{csv,json}), not the means themselves,
 and the null is not re-simulated here.
 
-Colours follow the model colours of Fig. 4 (fig4_ablations.py, MODEL_COLOURS): both histograms are
-rose, the colour of the U-Net ensemble (500 genes); in c the 20-gene panel genes are lavender stars and
-the other genes gray dots, as in Fig. 4b,c.
+Colours follow the model colours of the main figures: both histograms are rose (#C25478, light tint
+fill), the colour of the joint 500-gene U-Net; in c the 20-gene panel genes are black stars (a non-model
+colour, as the black open circles of main Fig. 5a) and the other genes gray dots, as in fig4_ablations.py b,c.
 Lettering: 7 pt, Arial when installed, else DejaVu Sans (the rule of Figs. 1 and 2).
 
     python fig3_panels.py --outdir ../generated/fig3
@@ -59,10 +59,10 @@ mpl.rcParams.update({
     "svg.fonttype": "none", "pdf.fonttype": 42,
 })
 
-# palette shared with Figs. 2 and 4 and Supplementary Fig. S1 (one colour per model, as in Fig. 4)
-INK, GREY, GREY_D = "#27364A", "#A8B1BA", "#65727E"
-ROSE, ROSE_D = "#E7ADC2", "#98546D"             # U-Net ensemble (500 genes): r and R² histograms
-LAV, LAV_D = "#C4B4DF", "#66558C"               # genes of the 20-gene panel
+# model colours of the main figures (one colour per model)
+INK, GREY, GREY_D = "#222222", "#A8B1BA", "#65727E"
+ROSE, ROSE_D = "#E6B3C5", "#C25478"             # joint 500-gene U-Net: light tint fill, main rose edge
+STAR, STAR_E = "#222222", "white"               # genes of the 20-gene panel (non-model colour)
 
 CSV = REPO_ROOT / "04_figures" / "source_data" / "full500_per_gene_metrics.csv"
 STEMS = {"a": "fig3a_r_distribution", "b": "fig3b_R2_distribution", "c": "fig3c_r_vs_R2"}
@@ -149,7 +149,7 @@ def scatter(genes, r, r2, sel, size):
         line(0.0, color=GREY_D, lw=LINE_PT, ls=ZERO_LS, zorder=1)
     ax.scatter(r[~sel], r2[~sel], s=5, marker="o", facecolor=GREY, edgecolor="none", alpha=0.75,
                zorder=2, rasterized=True)
-    ax.scatter(r[sel], r2[sel], s=26, marker="*", facecolor=LAV, edgecolor=LAV_D, linewidth=0.5,
+    ax.scatter(r[sel], r2[sel], s=26, marker="*", facecolor=STAR, edgecolor=STAR_E, linewidth=0.4,
                zorder=4)
     idx = np.flatnonzero(sel)
     best, worst = idx[np.argmax(r[idx])], idx[np.argmin(r[idx])]
@@ -160,7 +160,7 @@ def scatter(genes, r, r2, sel, size):
                     arrowprops=dict(arrowstyle="-", color="black", lw=0.5, shrinkA=1, shrinkB=3))
     ax.set_xticks(R_TICKS); ax.set_yticks(R2_TICKS)
     ax.set_xlabel("Pearson r"); ax.set_ylabel("R²")
-    handles = [Line2D([], [], ls="none", marker="*", ms=6, mfc=LAV, mec=LAV_D, mew=0.5,
+    handles = [Line2D([], [], ls="none", marker="*", ms=6, mfc=STAR, mec=STAR_E, mew=0.4,
                       label=f"{int(sel.sum())}-gene panel"),
                Line2D([], [], ls="none", marker="o", ms=2.6, mfc=GREY, mec="none", alpha=0.75,
                       label="Other genes")]

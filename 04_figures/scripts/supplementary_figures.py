@@ -12,7 +12,7 @@ tests over the bins with >= 10 cells; Benjamini-Hochberg FDR 0.05 within each co
                                  one row per contrast (500 genes, density-scaled jitter);
                                  genes significant after the correction in dark mint
 S2, calibration and seed averaging for the 20-gene panel, drawn in the hue of the U-Net (20 genes)
-(lavender, as in Fig. 4; one-seed U-Nets unfilled, the ensemble solid):
+(purple #6A51A3, as in the main figures; one-seed U-Nets unfilled, the ensemble solid):
   a  figS2a_calibration          per gene, raw R^2, calibrated R^2 (descriptive: affine fit on
                                  the training hemisphere's resubstitution predictions) and the
                                  r^2 ceiling; the legend gives the three means
@@ -51,12 +51,12 @@ MRI6 = ["T2", "ADC", "DWI", "FA", "A0", "MTR"]    # pipeline keys of the six MRI
 DISPLAY = {"T2": "T2w"}                          # label shown in the panels (the key stays "T2")
 ALPHA = 0.05                                     # BH-FDR level of the screen
 
-# Shared manuscript palette (macaron; same values as the Fig. 2-4 scripts)
-INK = "#27364A"                                  # text, axes
+# Model colours of the main figures (the mint of S1 marks significance, not a model)
+INK = "#222222"                                  # text, axes
 GREY, GREY_D, GREY_L = "#A8B1BA", "#65727E", "#D9DDE1"
 MINT, MINT_D = "#A9D8C7", "#3F7B68"              # survives the spatial-surrogate correction
-LAV, LAV_D = "#C4B4DF", "#66558C"                # U-Net (20 genes), every S2 mark
-GRID = "#E6E8EB"
+PUR, PUR_D = "#CBC0E6", "#6A51A3"                # U-Net (20 genes), every S2 mark: light tint, main purple
+GRID = "#E3E3E3"
 
 # Print size: a 180 mm-wide figure, two panels per row; sizes are the saved panels (mm)
 MM = 1.0 / 25.4                                  # inches per mm
@@ -254,13 +254,13 @@ def figure_s1b(assoc, order, outdir):
     ax.set_xlabel("|Pearson r| with gene expression")
     dot = dict(ls="none", marker="o", markersize=3.2, markeredgewidth=0)
     legend_above(ax, [Line2D([], [], color=MINT_D, label="Significant after correction", **dot),
-                      Line2D([], [], color=GREY, label="Not significant", **dot)], ncol=2)
+                      Line2D([], [], color=GREY, label="Not significant (corrected)", **dot)], ncol=2)
     save(fig, ax, outdir, "figS1b_abs_r_distribution")
 
 
 # --------------------------------------------------------------------------- S2
 def figure_s2a(per_gene, outdir):
-    """Per gene: raw R² (light lavender circle), calibrated R² (dark lavender diamond), r² ceiling (ink tick)."""
+    """Per gene: raw R² (light purple circle), calibrated R² (purple diamond), r² ceiling (ink tick)."""
     d = per_gene.sort_values("r", ascending=False).reset_index(drop=True)
     fig, ax = panel(SIZE_S2A, left=19.0, bottom=8.0, right=1.5, top=1.0)
     y = np.arange(len(d))
@@ -269,9 +269,9 @@ def figure_s2a(per_gene, outdir):
     ax.grid(axis="x", color=GRID, lw=0.5, zorder=0)
     ax.set_axisbelow(True)
     ax.hlines(y, lo, hi, color=GREY, lw=0.8, zorder=1)
-    ax.scatter(d["R2_raw"], y, s=22, marker="o", facecolor=LAV, edgecolor=LAV_D,
+    ax.scatter(d["R2_raw"], y, s=22, marker="o", facecolor=PUR, edgecolor=PUR_D,
                linewidths=LW, zorder=3)
-    ax.scatter(d["R2_cal"], y, s=9, marker="D", facecolor=LAV_D, edgecolor="white",
+    ax.scatter(d["R2_cal"], y, s=9, marker="D", facecolor=PUR_D, edgecolor="white",
                linewidths=0.5, zorder=4)
     ax.scatter(d["r2_ceiling"], y, s=40, marker="|", color=INK, linewidths=1.1, zorder=5)
     ax.set_yticks(y, d["gene"], fontstyle="italic", fontsize=FONT_PT)
@@ -285,9 +285,9 @@ def figure_s2a(per_gene, outdir):
     ax.set_xlabel("R² in the held-out hemisphere")
     m = d[["R2_raw", "R2_cal", "r2_ceiling"]].mean()
     handles = [
-        Line2D([], [], ls="none", marker="o", markersize=4.7, markerfacecolor=LAV,
-               markeredgecolor=LAV_D, markeredgewidth=LW, label=f"Raw R² (mean {m['R2_raw']:.3f})"),
-        Line2D([], [], ls="none", marker="D", markersize=3.0, markerfacecolor=LAV_D,
+        Line2D([], [], ls="none", marker="o", markersize=4.7, markerfacecolor=PUR,
+               markeredgecolor=PUR_D, markeredgewidth=LW, label=f"Raw R² (mean {m['R2_raw']:.3f})"),
+        Line2D([], [], ls="none", marker="D", markersize=3.0, markerfacecolor=PUR_D,
                markeredgecolor="white", markeredgewidth=0.5,
                label=f"Calibrated R² (mean {m['R2_cal']:.3f})"),
         Line2D([], [], ls="none", marker="|", markersize=6.3, color=INK, markeredgewidth=1.1,
@@ -299,16 +299,16 @@ def figure_s2a(per_gene, outdir):
 
 
 def figure_s2b(seeds, ensemble_r, outdir):
-    """Five one-seed U-Nets (20 genes) (open lavender circles) with their mean (grey dashed line)
-    against the U-Net ensemble (20 genes) (solid lavender line)."""
+    """Five one-seed U-Nets (20 genes) (open purple circles) with their mean (grey dashed line)
+    against the U-Net ensemble (20 genes) (solid purple line)."""
     fig, ax = panel(SIZE_S2B, left=11.0, bottom=8.0, right=1.0, top=1.0)
     x, r = seeds["seed"].to_numpy(), seeds["r"].to_numpy()
     mean_r = float(r.mean())
     x0, x1 = x.min() - 0.5, x.max() + 0.95
     ax.set_xlim(x0, x1)
-    ax.axhline(ensemble_r, color=LAV_D, lw=1.1, zorder=2)
+    ax.axhline(ensemble_r, color=PUR_D, lw=1.1, zorder=2)
     ax.axhline(mean_r, color=GREY_D, lw=0.8, ls=(0, (3, 2)), zorder=2)
-    ax.scatter(x, r, s=26, facecolor="white", edgecolor=LAV_D, linewidths=0.8, zorder=4)
+    ax.scatter(x, r, s=26, facecolor="white", edgecolor=PUR_D, linewidths=0.8, zorder=4)
     for xi, ri in zip(x, r):
         ax.text(xi + 0.16, ri, f"{ri:.3f}", ha="left", va="center", fontsize=FONT_PT, zorder=5)
     ax.text(x1 - 0.05, ensemble_r, f"U-Net ensemble (20 genes), {ensemble_r:.3f}", ha="right",

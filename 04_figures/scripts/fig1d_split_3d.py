@@ -1,4 +1,4 @@
-"""Figure 1d (3D): what the left-hemisphere model was trained and tested on, in the combined
+"""Fig. 1c (3D): what the left-hemisphere model was trained and tested on, in the combined
 hemisphere x anterior-posterior (AP) split (SPLIT=aphemi, fold LH; the RH fold is the mirror).
 
 The brain surface (CCFv3 brain mask, annotation > 0) is drawn as a point shell, split at the midline
@@ -37,13 +37,13 @@ from modeling.shared.data_io import load_annotation_50um
 MM = 1 / 25.4
 FS = 7.0
 ROLES = [  # (key, colour, legend label); several roles share a colour and a label on purpose:
-           # blue = trained on, yellows = tested (dark yellow = the main, independent test), grey = unused
+           # blue = trained on, yellows = tested (dark yellow = the independent test), grey = unused
     ("train", "#2166AC", "Train"),
     ("val", "#7FB2DC", "Validation"),
     ("test_same", "#FCE59A", "Test"),
     ("test_mirror", "#FCE59A", "Test"),
     ("test_buffer", "#FCE59A", "Test"),
-    ("test_indep", "#E3A60B", "Main test"),
+    ("test_indep", "#E3A60B", "Independent test"),
     ("unused", "#D4D4D4", "Unused"),
 ]
 KEY = {r[0]: i for i, r in enumerate(ROLES)}

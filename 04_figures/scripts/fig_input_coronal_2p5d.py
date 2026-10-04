@@ -1,4 +1,4 @@
-"""2.5D input and slice-level output of one U-Net, drawn inside the CCFv3 brain (Fig. 1e insets).
+"""2.5D input and slice-level output of one U-Net, drawn inside the CCFv3 brain (Fig. 1d insets).
 
 Input mode: the nine adjacent coronal slices (central slice +-4) of one hemisphere that one
 U-Net reads; with six MRI contrasts per slice this gives 6 x 9 = 54 input channels
@@ -18,7 +18,7 @@ azim -118: anterior is on the left of the image and the left hemisphere faces th
 main() checks this by projecting anatomical landmarks. Because the cards are seen from their
 anterior face, each card shows the animal's left on screen right (the lateral edge lies right of
 the midline cut): correct and unmirrored, but the reverse of the face-on coronal views of panels
-a, c and d, so the caption's orientation sentence covers only the face-on views. The central
+a and b, so the caption's orientation sentence covers only the face-on views. The central
 slice is the panel-a level (--ap-mm 7.5 -> AP index 150, the same int(mm / 0.05) rule as
 mri_single_panel.py), and the cards show the left hemisphere (LR <= midline - 5 = 109), the input
 of the left-trained fold.
@@ -27,7 +27,7 @@ of the left-trained fold.
     python fig_input_coronal_2p5d.py --out unet_in.png --mode input --inset
     python fig_input_coronal_2p5d.py --out unet_out.png --mode output --inset
 
---inset draws no axes and no text, at about the size it is printed in Fig. 1e, and saves a PNG
+--inset draws no axes and no text, at about the size it is printed in Fig. 1d, and saves a PNG
 asset only (white background); the default writes PNG + SVG + PDF with a P/R/D triad and a 2 mm
 bar along AP.
 """
@@ -83,7 +83,7 @@ def hemi_outline(k, sigma=1.0, pad_vox=4):
 
 def card(ax, k_pos, outline, face, fill, edge, lw, zorder, face_alpha=0.0, fill_alpha=0.3, sil_lw=0.0):
     """One coronal card at AP index k_pos: card rectangle + hemisphere silhouette. Line widths are
-    in points at the inset's own size, which fig1e prints at about 0.9x (keep them >= 0.6)."""
+    in points at the inset's own size, which fig1d prints at about 0.9x (keep them >= 0.6)."""
     y, z, (y0, y1, z0, z1) = outline
     x = (k_pos + 0.5) * VOX
     rect = Poly3DCollection([[(x, y0, z0), (x, y1, z0), (x, y1, z1), (x, y0, z1)]],
