@@ -16,10 +16,10 @@
                       k = floor(x(i, j) / 0.05), where x = a + b*y_ccf + c*z_ccf is the plane fitted by
                       figs2_common.section_planes. Dorsal up, animal's left on the left, crop of Fig. 1a/c
                       (brain bounding box + 4 voxels). Brain voxels without a held-out value (smoothed cell
-                      count < 3, or inside the excluded midline band) are light gray, as in Fig. 1c.
+                      count < 1, or inside the excluded midline band) are light gray, as in Fig. 1c.
                       Default levels 4.6, 7.5 and 8.7 mm (sections .51, .36 and .30): 7.5 mm is the level of
-                      Fig. 1a/c, and 8.7 mm replaces 9.5 mm, where the plane has fewer held-out voxels (35%
-                      of its brain voxels against 38%, mostly cortex) and less structure for Gfap and Mog.
+                      Fig. 1a/c, and 8.7 mm replaces 9.5 mm, where the plane has fewer held-out voxels (85.4%
+                      of its brain voxels against 89.2% at smoothed support >= 1, mostly cortex) and less structure for Gfap and Mog.
 
 Values: for each direction, the mean of the five U-Nets of the 20-gene ensemble (03_models/config.py
 ensemble_members) at the held-out voxels covered by all five (03_models/evaluate.py align), with the
