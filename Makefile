@@ -8,7 +8,7 @@ NWORKERS ?= 64
         leakfree-control-evaluate leakfree-summary panel-vs-random \
         evaluate20 evaluate500 association-preflight association association-archive \
         ablate-receptive-field ablate-single-gene source-data figure1 figure2 figure3 figure4 \
-        supplementary-figures figures \
+        supplementary-figures main-fig2 main-fig3 main-fig4 main-fig5 main-figures figures \
         artifact-manifest result-manifest
 
 help:
@@ -20,7 +20,8 @@ help:
 	@echo "Panel selection: rank-genes-hemi, leakfree-targets, leakfree-train (GPU), leakfree-evaluate,"
 	@echo "          leakfree-control-train (GPU, optional), leakfree-control-evaluate, leakfree-summary,"
 	@echo "          panel-vs-random (after evaluate500)"
-	@echo "Outputs: source-data, figures (figure1..figure4, supplementary-figures), artifact-manifest, result-manifest"
+	@echo "Outputs: source-data, figures (figure1, main-figures = main-fig2..main-fig5, figure2..figure4 and"
+	@echo "         supplementary-figures for the hemisphere-transfer supplement), artifact-manifest, result-manifest"
 	@echo "Order: register grid-assets axis-audit rank-genes select-panel targets20 targets500 cache500"
 	@echo "       train20 train500 evaluate20 evaluate500 baselines association ablate-* source-data figures"
 
@@ -205,7 +206,44 @@ figure4:
 supplementary-figures:
 	$(PYTHON) $(FIGS)/supplementary_figures.py --outdir $(FIGOUT)/supplementary
 
-figures: figure1 source-data figure2 figure3 figure4 supplementary-figures
+# Main Figs. 2-5 on the combined hemisphere x AP split (step-matched recipe, independent test), in the
+# Results v3 order. Figs. 2-4 show MRI models only; the fine region mean appears only in Fig. 5. Panels go to
+# generated/<dir named after the figure label>; the composites are assembled in the paper's export folder.
+#   main-fig2: fig2_combined_split -> fig2_split/       main-fig3: fig4_context -> fig4_context/
+#   main-fig4: fig4_all_genes_mri  -> fig4_all_genes_mri/
+#   main-fig5: fig3_gene_groups    -> fig3_genes/ (a-c) and fig5_all_genes/ (d, e = fig5a, fig5b; fig5c is the
+#              random-set null of the supplementary figure figS_random_null)
+ART := data/artifacts
+P20 := $(ART)/model_runs/apblock_hemi/pilot20_steps
+SG500 := $(ART)/ablations_aphemi/single_gene_full500_steps/evaluation/per_gene.csv
+RSUB500 := $(ART)/model_runs/apblock_hemi/full500_steps/random_subset/random_subset_summary.json
+
+main-fig2:
+	$(PYTHON) $(FIGS)/fig2_combined_split.py --quadrant-table $(P20)/quadrant/quadrant_table.csv \
+		--ci $(P20)/bootstrap/bootstrap_ci.csv --models unet,ridgetex,ridge \
+		--map-views measured,U-Net_ensemble,Ridge_plus_texture \
+		--maps-npz $(ART)/figures_aphemi/fig2_maps_section_steps/pred_maps_section.npz \
+		--maps-json $(ART)/figures_aphemi/fig2_maps_section_steps/pred_maps_section.json \
+		--out-dir $(FIGOUT)/fig2_split
+
+main-fig3:
+	$(PYTHON) $(FIGS)/fig4_context.py \
+		--rf-per-gene $(ART)/ablations_aphemi/receptive_field_steps/quadrant/quadrant_table_per_gene.csv \
+		--groups $(P20)/bootstrap/per_gene_delta_ci.csv --out-dir $(FIGOUT)/fig4_context
+
+main-fig4:
+	$(PYTHON) $(FIGS)/fig_all_genes_mri.py --per-gene $(SG500) --random-subset $(RSUB500) \
+		--out-dir $(FIGOUT)/fig4_all_genes_mri
+
+main-fig5:
+	$(PYTHON) $(FIGS)/fig3_gene_groups.py --per-gene $(P20)/bootstrap/per_gene_delta_ci.csv \
+		--ci $(P20)/bootstrap/bootstrap_ci.csv --out-dir $(FIGOUT)/fig3_genes
+	$(PYTHON) $(FIGS)/fig5_all_genes.py --per-gene $(SG500) --random-subset $(RSUB500) \
+		--out-dir $(FIGOUT)/fig5_all_genes
+
+main-figures: main-fig2 main-fig3 main-fig4 main-fig5
+
+figures: figure1 source-data figure2 figure3 figure4 supplementary-figures main-figures
 
 artifact-manifest:
 	$(PYTHON) scripts/build_artifact_manifest.py

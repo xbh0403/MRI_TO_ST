@@ -1,18 +1,23 @@
-"""Figure 2a,b (combined hemisphere x AP split, step-matched recipe): accuracy by test region and distance.
+"""Figure 2 (combined hemisphere x AP split, step-matched recipe): accuracy by test region and distance.
+
+The main figure shows MRI models only (defaults); the atlas reference models stay available by flag.
 
   a  mean Pearson r over the 20-gene panel for each model in the three scored test regions:
      held-out slabs of the training hemisphere (same_AP), held-out slabs of the other hemisphere
-     (independent) and training slices of the other hemisphere (mirror). Models: the U-Net ensemble
-     (20 genes; MRI only), the region mean at the fine CCFv3 level (~628 structures) and at a coarse
-     level (15 classes) (atlas labels, no MRI), ridge regression on the six contrasts with and without
-     local texture features, and, in the mirror region only, the mirror lookup (measured expression at
-     the mirror position in the training hemisphere). Point estimates, no intervals.
+     (independent) and training slices of the other hemisphere (mirror). Default models (--models
+     unet,ridgetex,ridge): the U-Net ensemble (20 genes; MRI only) and ridge regression on the six
+     contrasts with and without local texture features. Also available: the region mean at the fine
+     CCFv3 level (~628 structures, "fine") and at 15 coarse classes ("coarse") (atlas labels, no MRI) and,
+     in the mirror region only, the mirror lookup ("mirror"; measured expression at the mirror position
+     in the training hemisphere). Point estimates, no intervals.
+  b  mean r of the U-Net ensemble with 95% BCa block-bootstrap intervals by distance from the nearest
+     training slice, all in the other hemisphere: 0 = training slices, 1-5 slices = buffer, 6-10 and
+     11-15 slices = held-out slabs. With --b-region: the U-Net and the fine region mean (top) and their
+     difference with 95% BCa intervals (bottom), as in the earlier version.
   c  (with --maps-npz/--maps-json) measured and predicted expression of Mog and Gda on the plane of one
      MERFISH section inside a held-out slab (fold LH: left half same hemisphere, right half the
-     independent test); qualitative, so no r values are printed
-  b  mean r of the U-Net and the fine region mean (top) and their difference with 95% BCa block-bootstrap
-     intervals (bottom) by distance from the nearest training slice, all in the other hemisphere:
-     0 = training slices, 1-5 slices = buffer, 6-10 and 11-15 slices = held-out slabs.
+     independent test); qualitative, so no r values are printed. Columns from --map-views (default
+     measured, U-Net ensemble, ridge + texture; add Region_identity for the fine region mean).
 
 Inputs (rerun session): quadrant_table.csv (apblock_hemi_coarse), stratified_summary.csv (apblock_hemi
 baselines; ridge and mirror, pooled row if present, else the mean of the fold rows) and bootstrap_ci.csv
@@ -89,16 +94,20 @@ def values(qt, summ, unet_model):
     return out
 
 
-def panel_a(vals, out, dpi):
+def panel_a(vals, models, out, dpi):
     W, H = 100.0, 70.0
+    nrow = int(np.ceil(len(models) / 3))                     # legend rows below the axes
     fig = plt.figure(figsize=(W * MM, H * MM))
-    ax = fig.add_axes((12.0 / W, 25.0 / H, 86.0 / W, 43.0 / H))
-    n = len(MODELS)
-    offs = np.linspace(-0.30, 0.30, n)
+    bottom = 13.0 + 5.0 * nrow
+    ax = fig.add_axes((12.0 / W, bottom / H, 86.0 / W, (H - 2.0 - bottom) / H))
+    n = len(models)
+    offs = np.linspace(-0.30, 0.30, n) if n > 1 else np.zeros(1)
+    if n <= 3:
+        offs = offs * 0.6
     for i, (q, _) in enumerate(QUADRANTS):
         if i % 2 == 1:
             ax.axvspan(i - 0.5, i + 0.5, color="#F4F4F4", zorder=0, lw=0)
-        for (key, label, color, marker, filled), dx in zip(MODELS, offs):
+        for (key, label, color, marker, filled), dx in zip(models, offs):
             v = vals[(q, key)]
             if np.isnan(v):
                 continue
@@ -114,7 +123,7 @@ def panel_a(vals, out, dpi):
     ax.tick_params(axis="x", length=0)
     style(ax)
     handles = [Line2D([], [], marker=m, ls="", ms=4.2, mfc=c if f else "white", mec=c if not f else "white",
-                      mew=0.9 if not f else 0.4, label=l) for k, l, c, m, f in MODELS]
+                      mew=0.9 if not f else 0.4, label=l) for k, l, c, m, f in models]
     fig.legend(handles=handles, loc="lower center", bbox_to_anchor=(0.55, 0.0), ncol=3, frameon=False, fontsize=FS,
                handletextpad=0.3, columnspacing=1.2, labelspacing=0.45, borderaxespad=0.2)
     F.save_panel(fig, out, dpi=dpi)
@@ -129,6 +138,33 @@ def ci_row(table, stratum, stat):
 
 
 def panel_b(table, out, dpi):
+    """U-Net ensemble alone: mean r with 95% BCa intervals by distance (default Fig. 2b)."""
+    W, H = 77.0, 70.0
+    fig = plt.figure(figsize=(W * MM, H * MM))
+    ax = fig.add_axes((14.0 / W, 11.0 / H, 60.0 / W, 57.0 / H))
+    x = np.arange(len(BINS))
+    rows = [ci_row(table, s, "unet_mean_r") for s, _ in BINS]
+    y = [r[0] for r in rows]
+    color = MODELS[0][2]
+    ax.plot(x, y, "-", color=color, lw=1.0, zorder=2)
+    for xi, (est, lo, hi) in zip(x, rows):
+        ax.plot([xi, xi], [lo, hi], color=color, lw=1.1, solid_capstyle="butt", zorder=2)
+    ax.plot(x, y, "o", ms=4.6, mfc=color, mec="white", mew=0.4, zorder=3)
+    ax.set_ylabel("Mean Pearson r, U-Net ensemble")
+    ax.yaxis.set_major_locator(mpl.ticker.MultipleLocator(0.02))
+    lo = min(r[1] for r in rows); hi = max(r[2] for r in rows)
+    ax.set_ylim(np.floor(lo / 0.01) * 0.01 - 0.005, np.ceil(hi / 0.01) * 0.01 + 0.005)
+    ax.yaxis.grid(True, color=GRID, lw=0.5); ax.set_axisbelow(True)
+    ax.set_xticks(x); ax.set_xticklabels([l for _, l in BINS], fontsize=FS)
+    ax.set_xlim(-0.4, len(BINS) - 0.6)
+    ax.set_xlabel("Distance from the nearest training slice (mm)")
+    style(ax)
+    F.save_panel(fig, out, dpi=dpi)
+    return rows
+
+
+def panel_b_region(table, out, dpi):
+    """Earlier Fig. 2b: U-Net and fine region mean (top) and delta r with BCa intervals (bottom)."""
     W, H = 77.0, 70.0
     fig = plt.figure(figsize=(W * MM, H * MM))
     top = fig.add_axes((14.0 / W, 37.0 / H, 60.0 / W, 31.0 / H))
@@ -161,8 +197,9 @@ def panel_b(table, out, dpi):
     F.save_panel(fig, out, dpi=dpi)
 
 
-MAP_VIEWS = [("measured", "Measured"), ("U-Net_ensemble", "U-Net ensemble (20 genes)"),
-             ("Region_identity", "Region mean, fine"), ("Ridge_plus_texture", "Ridge + texture")]
+MAP_TITLES = {"measured": "Measured", "U-Net_ensemble": "U-Net ensemble (20 genes)",
+              "Region_identity": "Region mean, fine", "Ridge_plus_texture": "Ridge + texture"}
+MAP_VIEWS = [(k, MAP_TITLES[k]) for k in ("measured", "U-Net_ensemble", "Ridge_plus_texture")]
 MAP_GENES = ["Mog", "Gda"]
 C_UNUSED, C_OUT = "#E5E5E5", "#4D4D4D"
 
@@ -180,9 +217,12 @@ def panel_c(npz_path, json_path, out, dpi):
     ext = (i0 * V, i1 * V, j1 * V, j0 * V)                       # LR left->right, DV dorsal at top
     W, H = 180.0, 64.0
     left, cbw, gap = 9.0, 3.0, 2.0
-    mw = (W - left - 2 * gap - cbw - 22.0 - 3 * gap) / 4
+    nv = len(MAP_VIEWS)
+    mw = (W - left - 2 * gap - cbw - 22.0 - (nv - 1) * gap) / nv
     mh = mw * (j1 - j0) / (i1 - i0)
     top = 6.0
+    mh4 = (W - left - 2 * gap - cbw - 22.0 - 3 * gap) / 4 * (j1 - j0) / (i1 - i0)
+    H = H + 2 * (mh - mh4)                                       # fewer columns: larger maps, taller panel
     fig = plt.figure(figsize=(W * MM, H * MM))
     cmap = mpl.colormaps["magma"].copy()
     for r, gene in enumerate(MAP_GENES):
@@ -211,11 +251,11 @@ def panel_c(npz_path, json_path, out, dpi):
                 bx1, by = ext[1] - 0.2, ext[2] - 0.15
                 ax.plot([bx1 - 2.0, bx1], [by, by], color="black", lw=1.5, solid_capstyle="butt", clip_on=False)
                 ax.text(bx1 - 1.0, by + 0.15, "2 mm", ha="center", va="top", fontsize=FS)
-        cax = fig.add_axes(((left + 4 * mw + 3 * gap + gap) / W, (y + 0.15 * mh) / H, cbw / W, 0.7 * mh / H))
+        cax = fig.add_axes(((left + nv * mw + (nv - 1) * gap + gap) / W, (y + 0.15 * mh) / H, cbw / W, 0.7 * mh / H))
         cb = fig.colorbar(im, cax=cax)
         cb.outline.set_linewidth(0.5); cb.ax.tick_params(labelsize=FS, width=0.5, length=2)
         cb.locator = mpl.ticker.MaxNLocator(4); cb.update_ticks()
-    cb_right = left + 4 * mw + 4 * gap + cbw
+    cb_right = left + nv * mw + nv * gap + cbw
     fig.text((cb_right + 11.0) / W, (H - top - mh - 2.0) / H, "log(1 + counts per 10,000)", rotation=90,
              ha="center", va="center", fontsize=FS)
     unused = mpl.patches.Patch(facecolor=C_UNUSED, edgecolor=C_OUT, lw=0.5, label="Not tested")
@@ -234,6 +274,11 @@ def main():
     ap.add_argument("--ci", required=True)
     ap.add_argument("--maps-npz", default=None, help="pred_maps_section.npz (rerun session) for panel c")
     ap.add_argument("--maps-json", default=None, help="pred_maps_section.json for panel c")
+    ap.add_argument("--models", default="unet,ridgetex,ridge",
+                    help="panel a models, comma-separated keys from: " + ",".join(m[0] for m in MODELS))
+    ap.add_argument("--b-region", action="store_true", help="panel b with the fine region mean and the delta-r panel")
+    ap.add_argument("--map-views", default="measured,U-Net_ensemble,Ridge_plus_texture",
+                    help="panel c columns, comma-separated from: " + ",".join(MAP_TITLES))
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--dpi", type=int, default=600)
     a = ap.parse_args()
@@ -241,16 +286,26 @@ def main():
     qt, table = pd.read_csv(a.quadrant_table), pd.read_csv(a.ci)
     summ = pd.read_csv(a.baselines_summary) if a.baselines_summary else None
     vals = values(qt, summ, a.unet_model)
-    print("U-Net row:", a.unet_model)
+    keys = [k.strip() for k in a.models.split(",") if k.strip()]
+    bykey = {m[0]: m for m in MODELS}
+    if not keys or any(k not in bykey for k in keys):
+        raise SystemExit(f"--models: unknown key in {keys}; choose from {list(bykey)}")
+    models = [bykey[k] for k in keys]
+    global MAP_VIEWS
+    views = [v.strip() for v in a.map_views.split(",") if v.strip()]
+    if not views or any(v not in MAP_TITLES for v in views):
+        raise SystemExit(f"--map-views: unknown view in {views}; choose from {list(MAP_TITLES)}")
+    MAP_VIEWS = [(v, MAP_TITLES[v]) for v in views]
+    print("U-Net row:", a.unet_model, "| panel a models:", keys, "| map views:", views)
     for q, _ in QUADRANTS:
-        print(q, "  ".join(f"{k} {vals[(q, k)]:.3f}" for k, *_ in MODELS if not np.isnan(vals[(q, k)])))
+        print(q, "  ".join(f"{k} {vals[(q, k)]:.3f}" for k, *_ in models if not np.isnan(vals[(q, k)])))
     for s, l in BINS:
-        e = ci_row(table, s, "delta_r")
-        print(f"distance {l}: U-Net {ci_row(table, s, 'unet_mean_r')[0]:.3f}, region {ci_row(table, s, 'region_mean_r')[0]:.3f}, "
+        u, e = ci_row(table, s, "unet_mean_r"), ci_row(table, s, "delta_r")
+        print(f"distance {l} ({s}): U-Net {u[0]:.3f} BCa [{u[1]:.3f}, {u[2]:.3f}]; region {ci_row(table, s, 'region_mean_r')[0]:.3f}, "
               f"delta {e[0]:+.3f} BCa [{e[1]:+.3f}, {e[2]:+.3f}]")
     out = Path(a.out_dir)
-    panel_a(vals, out / "fig2a_models_by_region.png", a.dpi)
-    panel_b(table, out / "fig2b_distance.png", a.dpi)
+    panel_a(vals, models, out / "fig2a_models_by_region.png", a.dpi)
+    (panel_b_region if a.b_region else panel_b)(table, out / "fig2b_distance.png", a.dpi)
     if a.maps_npz:
         panel_c(a.maps_npz, a.maps_json, out / "fig2c_maps.png", a.dpi)
 
