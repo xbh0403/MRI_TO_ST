@@ -109,10 +109,10 @@ def panel_a(genes, table, gene_ci, out, dpi):
 
 
 def panel_b(genes, out, dpi):
-    """U-Net r against region-mean r per gene; the figure's shared key sits to the right of the axes."""
-    fig = plt.figure(figsize=(105 * MM, 52 * MM))
-    side = 40.0
-    ax = fig.add_axes((12.0 / 105, 9.0 / 52, side / 105, side / 52))
+    """U-Net r against region-mean r per gene, with its own key inside the axes (Fig. 5 keeps only this panel
+    and the 500-gene scatter of fig5_all_genes.py, drawn at the same 60 x 60 mm size)."""
+    fig = plt.figure(figsize=(60 * MM, 60 * MM))
+    ax = fig.add_axes((0.17, 0.15, 0.78, 0.78))
     lo = np.floor(min(genes.unet_r.min(), genes.region_r.min()) * 20) / 20 - 0.01
     hi = np.ceil(max(genes.unet_r.max(), genes.region_r.max()) * 20) / 20 + 0.01
     ax.plot([lo, hi], [lo, hi], ls=(0, (3, 2)), color=C_ALL, lw=0.7, zorder=0)
@@ -132,13 +132,11 @@ def panel_b(genes, out, dpi):
     ax.grid(True, color=GRID, lw=0.5); ax.set_axisbelow(True)
     style(ax)
     n = genes.group.value_counts()
-    handles = [Line2D([], [], marker="o", ls="", ms=3.8, mfc=C_WM, mec="white", label=f"White-matter genes (n = {n['WM']})"),
-               Line2D([], [], marker="o", ls="", ms=3.8, mfc=C_GM, mec="white", label=f"Gray-matter genes (n = {n['GM']})"),
-               Line2D([], [], marker="D", ls="", ms=4.0, mfc=C_ALL, mec=INK, mew=0.5, label="All 20 genes (c)"),
-               Line2D([], [], marker="D", ls="", ms=4.0, mfc="white", mec=INK, mew=0.5, label="Group mean, 95% CI (a, c)"),
-               Line2D([], [], ls=(0, (3, 2)), color=C_ALL, lw=0.7, label="Equal r (b)")]
-    fig.legend(handles=handles, loc="center left", bbox_to_anchor=((12.0 + side + 6.0) / 105, 0.55), frameon=False,
-               fontsize=FS, handletextpad=0.3, labelspacing=0.5)
+    handles = [Line2D([], [], marker="o", ls="", ms=3.8, mfc=C_WM, mec="white", label=f"White matter ({n['WM']})"),
+               Line2D([], [], marker="o", ls="", ms=3.8, mfc=C_GM, mec="white", label=f"Gray matter ({n['GM']})"),
+               Line2D([], [], ls=(0, (3, 2)), color=C_ALL, lw=0.7, label="Equal r")]
+    ax.legend(handles=handles, loc="lower right", frameon=False, fontsize=FS, handletextpad=0.3, labelspacing=0.4,
+              borderaxespad=0.2)
     F.save_panel(fig, out, dpi=dpi)
 
 
