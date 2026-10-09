@@ -56,7 +56,8 @@ def panel_a(d, out, dpi):
     fig = plt.figure(figsize=(W * MM, H * MM))
     ax = fig.add_axes((13.0 / W, 11.0 / H, 72.0 / W, 53.0 / H))
     allr = np.concatenate([d[c].to_numpy() for c, _, _ in MODELS])
-    bins = np.arange(np.floor(allr.min() / 0.05) * 0.05, np.ceil(allr.max() / 0.05) * 0.05 + 1e-9, 0.05)
+    BW = 0.02                                    # bin width
+    bins = np.arange(np.floor(allr.min() / BW) * BW, np.ceil(allr.max() / BW) * BW + 1e-9, BW)
     for col, label, color in MODELS:
         ax.hist(d[col], bins=bins, histtype="step", color=color, lw=1.1, label=label)
     ymax = ax.get_ylim()[1] * 1.35
@@ -73,7 +74,8 @@ def panel_a(d, out, dpi):
 
 
 def panel_b(d, panel, out, dpi):
-    W, H = 88.0, 66.0
+    W, H = 100.0, 66.0
+    CUT = 0.6                                   # bracket split of the single-gene r
     fig = plt.figure(figsize=(W * MM, H * MM))
     side = 53.0
     ax = fig.add_axes((13.0 / W, 11.0 / H, side / W, side / H))
@@ -89,6 +91,15 @@ def panel_b(d, panel, out, dpi):
     ax.text(0.97, 0.04, f"{above} of {len(d)} genes\nabove the line", transform=ax.transAxes, ha="right", va="bottom",
             fontsize=FS)
     ax.set_xlim(lo, hi); ax.set_ylim(lo, hi); ax.set_aspect("equal")
+    ax.axhline(CUT, color=ZERO, lw=0.6, ls=(0, (1, 1.5)), zorder=1)
+    from matplotlib.transforms import blended_transform_factory
+    tr = blended_transform_factory(ax.transAxes, ax.transData)
+    n_hi, n_lo = int((d.single_r >= CUT).sum()), int((d.single_r < CUT).sum())
+    for y0, y1, n in ((CUT, hi, n_hi), (lo, CUT, n_lo)):
+        a0, a1 = y0 + 0.012, y1 - 0.012
+        ax.plot([1.03, 1.06, 1.06, 1.03], [a0, a0, a1, a1], color=INK, lw=0.7, transform=tr, clip_on=False)
+        ax.text(1.09, (y0 + y1) / 2, f"{n}\ngenes", transform=tr, ha="left", va="center", fontsize=FS)
+    print(f"single-gene r >= {CUT}: {n_hi} genes; < {CUT}: {n_lo} genes")
     ax.set_xlabel("Pearson r, ridge + texture")
     ax.set_ylabel("Pearson r, single-gene U-Nets")
     ax.grid(True, color=GRID, lw=0.5); ax.set_axisbelow(True)
@@ -98,7 +109,7 @@ def panel_b(d, panel, out, dpi):
                Line2D([], [], marker="o", ls="", ms=3.2, mfc=C_OTHER, mec="none",
                       label=f"Other ({n.get('unassigned', 0)})"),
                Line2D([], [], marker="o", ls="", ms=4.0, mfc="none", mec=INK, mew=0.6, label="Panel genes")]
-    fig.legend(handles=handles, loc="center left", bbox_to_anchor=((13.0 + side + 1.5) / W, (11.0 + side / 2) / H),
+    fig.legend(handles=handles, loc="center left", bbox_to_anchor=((13.0 + side + 13.5) / W, (11.0 + side / 2) / H),
                frameon=False, fontsize=FS, handletextpad=0.1, labelspacing=0.4)
     style(ax)
     F.save_panel(fig, out, dpi=dpi)

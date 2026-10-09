@@ -43,7 +43,7 @@ ROLES = [  # (key, colour, legend label); several roles share a colour and a lab
     ("test_same", "#FCE59A", "Test"),
     ("test_mirror", "#FCE59A", "Test"),
     ("test_buffer", "#FCE59A", "Test"),
-    ("test_indep", "#E3A60B", "Independent test"),
+    ("test_indep", "#E3A60B", "Main test"),
     ("unused", "#D4D4D4", "Unused"),
 ]
 KEY = {r[0]: i for i, r in enumerate(ROLES)}
