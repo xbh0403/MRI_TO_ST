@@ -3,12 +3,13 @@
 
 Same drawing as Fig. 2a (fig2_primary_test.make_draw_3d_filled, --fill-front: only primary-test voxels are
 filled; the brain surface of the other slices is light gray), for all 20 genes in the order of Table 1
-(white-matter-associated genes first, then gray-matter-associated, each by descending delta r). Two pages
-of ten genes (5 x 2 grid). The pooled r of every gene is checked against
+(white-matter-associated genes first, then gray-matter-associated, each by descending delta r). Default
+--layout one-page: all 20 genes on one page, 5 rows x 4 genes (rows 1-3 white-matter-associated, rows 4-5
+gray-matter-associated). --layout two-page: two pages of ten genes (5 x 2 grid; the source of the film's tiles). The pooled r of every gene is checked against
 model_runs/apblock_hemi/pilot20_steps/quadrant/quadrant_table_per_gene.csv (independent, "U-Net steps (250ep)").
 
 Run from the repository root: `make paper-figS1` (writes 04_figures/generated/figS1_all_genes/figS1_all_genes.pdf,
-two pages, voxel layers JPEG-encoded at 600 dpi, ~10 MB; figS1_all_genes_lossless.pdf; a PNG per page).
+one page (--layout one-page), voxel layers JPEG-encoded at 600 dpi; figS1_all_genes_lossless.pdf; a PNG per page).
 """
 import argparse
 import json
@@ -33,6 +34,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--dpi", type=int, default=600, help="PNG and rasterized voxel-layer resolution")
+    ap.add_argument("--layout", choices=("one-page", "two-page"), default="one-page")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     assert sorted(ORDER) == sorted(FPM.C.GENES), "ORDER must list the 20 panel genes"
@@ -54,10 +56,11 @@ def main():
     FPM.TEST_K = sorted(test_k["LH"])
     draw = F2.make_draw_3d_filled()
     pages = []
-    for p, genes in enumerate((ORDER[:10], ORDER[10:]), 1):
+    groups, grid = ((ORDER,), "5x4") if a.layout == "one-page" else ((ORDER[:10], ORDER[10:]), "5x2")
+    for p, genes in enumerate(groups, 1):
         d = a.out / f"page{p}"
         d.mkdir(exist_ok=True)
-        args3d = SimpleNamespace(grid="5x2", n_expr=0, n_shell=30000, marker_size=0.25, shell_size=0.20, fill=0.97,
+        args3d = SimpleNamespace(grid=grid, n_expr=0, n_shell=30000, marker_size=0.25, shell_size=0.20, fill=0.97,
                                  elev=FPM.F.DEFAULT_ELEV, azim=FPM.F.DEFAULT_AZIM, dpi=a.dpi, dpi_3d=a.dpi, seed=0,
                                  out=str(d / "x.png"), fill_front=True)
         draw(args3d, genes, {g: maps[g] for g in genes}, {g: r_gene[g] for g in genes}, brain, d,
@@ -71,9 +74,9 @@ def main():
     subprocess.run(["gs", "-q", "-dNOPAUSE", "-dBATCH", "-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.6",
                     "-dDownsampleColorImages=false", "-dAutoFilterColorImages=false", "-dColorImageFilter=/DCTEncode",
                     "-dJPEGQ=92", f"-sOutputFile={a.out / 'figS1_all_genes.pdf'}", str(merged)], check=True)
-    for p in (1, 2):
+    for p in range(1, len(groups) + 1):
         (a.out / f"figS1_all_genes_page{p}.png").write_bytes((a.out / f"page{p}" / f"{FPM.STEM_3D}.png").read_bytes())
-    print(f"Wrote: {a.out / 'figS1_all_genes.pdf'} (2 pages)")
+    print(f"Wrote: {a.out / 'figS1_all_genes.pdf'} ({len(groups)} page(s), layout {a.layout})")
 
 
 if __name__ == "__main__":
