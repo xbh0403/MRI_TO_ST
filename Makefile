@@ -318,7 +318,7 @@ HASH := \#
 .PHONY: paper-train paper-train-main paper-train-epochs paper-train-500 paper-train-single-gene \
         paper-train-rf paper-baselines paper-tables paper-quadrant paper-bootstrap paper-mirror \
         paper-single-gene-eval paper-random-subsets paper-rf-table paper-figures paper-fig1 paper-fig2 \
-        paper-fig3 paper-fig4 paper-fig5 paper-verify paper-all
+        paper-fig3 paper-fig4 paper-fig5 paper-figS1 paper-verify paper-all
 
 # ---- training (GPU) ----------------------------------------------------------------------------------
 # Main 20-gene ensemble: five seeds x two folds, 250 epochs, patience 62 (then evaluate_apblock.py).
@@ -427,7 +427,10 @@ paper-fig5:
 	$(PYTHON) $(FIGS)/fig5_all_genes.py --per-gene $(SG500) --random-subset $(RSUB500) \
 		--out-dir $(FIGOUT)/fig5_gene_groups
 
-paper-figures: paper-fig1 paper-fig2 paper-fig3 paper-fig4 paper-fig5
+paper-figS1:
+	$(PYTHON) $(FIGS)/figS_all_genes_maps.py --out $(FIGOUT)/figS1_all_genes
+
+paper-figures: paper-fig1 paper-fig2 paper-fig3 paper-fig4 paper-fig5 paper-figS1
 
 # ---- check -----------------------------------------------------------------------------------------------
 paper-verify:
