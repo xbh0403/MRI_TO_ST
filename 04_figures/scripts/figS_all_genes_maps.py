@@ -8,7 +8,7 @@ of ten genes (5 x 2 grid). The pooled r of every gene is checked against
 model_runs/apblock_hemi/pilot20_steps/quadrant/quadrant_table_per_gene.csv (independent, "U-Net steps (250ep)").
 
 Run from the repository root: `make paper-figS1` (writes 04_figures/generated/figS1_all_genes/figS1_all_genes.pdf,
-two pages, plus a PNG per page).
+two pages, voxel layers JPEG-encoded at 600 dpi, ~10 MB; figS1_all_genes_lossless.pdf; a PNG per page).
 """
 import argparse
 import json
@@ -64,7 +64,13 @@ def main():
              np.random.default_rng(0))
         pages.append(d / f"{FPM.STEM_3D}.pdf")
     import subprocess
-    subprocess.run(["pdfunite", *map(str, pages), str(a.out / "figS1_all_genes.pdf")], check=True)   # poppler-utils
+    merged = a.out / "figS1_all_genes_lossless.pdf"
+    subprocess.run(["pdfunite", *map(str, pages), str(merged)], check=True)   # poppler-utils
+    # The rasterized voxel layers are Flate (lossless) at 600 dpi, ~54 MB for two pages. Re-encode only those
+    # images as JPEG (quality 92, resolution kept); text and vector elements are unchanged. -> ~10 MB.
+    subprocess.run(["gs", "-q", "-dNOPAUSE", "-dBATCH", "-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.6",
+                    "-dDownsampleColorImages=false", "-dAutoFilterColorImages=false", "-dColorImageFilter=/DCTEncode",
+                    "-dJPEGQ=92", f"-sOutputFile={a.out / 'figS1_all_genes.pdf'}", str(merged)], check=True)
     for p in (1, 2):
         (a.out / f"figS1_all_genes_page{p}.png").write_bytes((a.out / f"page{p}" / f"{FPM.STEM_3D}.png").read_bytes())
     print(f"Wrote: {a.out / 'figS1_all_genes.pdf'} (2 pages)")
