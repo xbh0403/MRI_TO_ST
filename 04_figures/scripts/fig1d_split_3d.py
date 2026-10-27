@@ -60,7 +60,7 @@ ROLES = [  # (key, colour, legend label); several roles share a colour and a lab
 KEY = {r[0]: i for i, r in enumerate(ROLES)}
 # --primary-only: the three secondary test regions become "not used"; legend in this order
 PRIMARY_REMAP = {"test_same": "unused", "test_mirror": "unused", "test_buffer": "unused"}
-PRIMARY_LEGEND = [("train", "Train"), ("val", "Validation"), ("test_indep", "Primary test"),
+PRIMARY_LEGEND = [("train", "Train"), ("val", "Validation"), ("test_indep", "Test"),
                   ("unused", "Not trained or tested")]
 HEMI_LABELS = {"seen": ("Seen hemisphere", "Unseen hemisphere"),
                "training": ("Training hemisphere", "Test hemisphere"),
