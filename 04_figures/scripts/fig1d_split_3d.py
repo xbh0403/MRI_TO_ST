@@ -166,7 +166,7 @@ def check_dorsal(rgb, top, own, other, roles, palette_hex, primary_only):
 
 
 def draw_dorsal(ax, brain, roles, palette_hex, primary_only, labels, side="left", fig=None,
-                bar_mm=2.0):
+                bar_mm=2.0, anterior_up=False):
     code, top, own, other = dorsal_codes(brain, roles, side, primary_only)
     pal = np.array([mpl.colors.to_rgb(palette_hex[r[0]]) for r in ROLES])
     rgb = np.ones(code.shape + (3,))
@@ -178,6 +178,8 @@ def draw_dorsal(ax, brain, roles, palette_hex, primary_only, labels, side="left"
     rgb[closed & ~top] = mpl.colors.to_rgb(palette_hex["unused"])
     n_lr, n_ap = top.shape
     v = VOXEL_50UM
+    if anterior_up:
+        return _draw_dorsal_up(ax, rgb, top, closed, own, other, labels, n_lr, n_ap, v, bar_mm, code)
     # rows = LR (index 0 = left), columns = AP (index 0 = anterior). Seen from above with anterior on
     # the left, the animal's right is up, so origin="lower" puts the left hemisphere at the bottom.
     ax.imshow(rgb, origin="lower", extent=(0, n_ap * v, 0, n_lr * v), interpolation="nearest",
@@ -210,6 +212,34 @@ def draw_dorsal(ax, brain, roles, palette_hex, primary_only, labels, side="left"
     return code
 
 
+
+def _draw_dorsal_up(ax, rgb, top, closed, own, other, labels, n_lr, n_ap, v, bar_mm, code):
+    """Dorsal view with anterior at the top and the animal's left on the left (seen from above)."""
+    img = rgb.transpose(1, 0, 2)[::-1]                      # rows = AP (posterior first), cols = LR
+    ax.imshow(img, origin="lower", extent=(0, n_lr * v, 0, n_ap * v), interpolation="nearest", rasterized=True)
+    ol = np.pad(closed, 1).T[::-1]
+    ax.contour((np.arange(n_lr + 2) - 0.5) * v, (np.arange(n_ap + 2) - 0.5) * v, ol.astype(float), [0.5],
+               colors="#555555", linewidths=0.4)
+    rr, cc = np.flatnonzero(top.any(axis=1)), np.flatnonzero(top.any(axis=0))
+    x0, x1 = rr[0] * v, (rr[-1] + 1) * v
+    y_top, y_bot = (n_ap - cc[0]) * v, (n_ap - cc[-1] - 1) * v
+    ax.set_xlim(x0 - 0.1, x1 + 0.1); ax.set_ylim(y_bot - 0.1, y_top + 0.1)
+    ax.set_aspect("equal"); ax.set_axis_off()
+    rows_own = np.flatnonzero(own & top.any(axis=1)); rows_oth = np.flatnonzero(other & top.any(axis=1))
+    near, far = labels
+    for rows, text, colr in ((rows_own, near, NEAR_COLOUR), (rows_oth, far, FAR_COLOUR)):
+        xc = (rows.mean() + 0.5) * v
+        ax.text(xc, y_top + 0.35, text.replace(" ", "\n"), ha="center", va="bottom", fontsize=FS,
+                fontweight="bold", color=colr, linespacing=1.0, clip_on=False)
+    xa = x0 - 0.45                                           # anterior arrow (pointing up), left of the brain
+    ax.annotate("", xy=(xa, y_top), xytext=(xa, y_top - 2.0), annotation_clip=False,
+                arrowprops=dict(arrowstyle="-|>", mutation_scale=7, lw=0.8, color="#444", shrinkA=0, shrinkB=0))
+    ax.text(xa - 0.25, y_top - 1.0, "anterior", ha="right", va="center", rotation=90, fontsize=FS, color="#444")
+    yb = y_bot - 0.55
+    ax.plot([x1 - bar_mm, x1], [yb, yb], color="k", lw=1.0, solid_capstyle="butt", clip_on=False)
+    ax.text(x1 - bar_mm / 2, yb - 0.25, f"{bar_mm:g} mm", ha="center", va="top", fontsize=FS)
+    return code
+
 def shell(mask):
     m = np.pad(mask, 1)
     c = m[1:-1, 1:-1, 1:-1]
@@ -228,6 +258,8 @@ def main():
                          "with a dorsal 2D view under the 3D view and one shared legend")
     ap.add_argument("--view", choices=("both", "2d"), default="both",
                     help="with --primary-only: 'both' = 3D above the dorsal view, '2d' = dorsal view only")
+    ap.add_argument("--anterior-up", action="store_true",
+                    help="with --view 2d: anterior at the top, animal's left on the left (default: anterior left)")
     ap.add_argument("--out-2d", default=None, help="with --primary-only: also write the dorsal view alone")
     ap.add_argument("--hemi-labels", choices=sorted(HEMI_LABELS), default="seen",
                     help="'seen': Seen/Unseen hemisphere; 'training': Training/Test hemisphere; "
@@ -272,10 +304,15 @@ def main():
 
     if a.primary_only and a.view == "2d":
         # dorsal view only (Fig. 1c of final_v2): outline, roles, labels, arrow, scale bar, legend
-        fig_h = a.width_mm * 0.80
-        fig = plt.figure(figsize=(a.width_mm * MM, fig_h * MM))
-        ax2 = fig.add_axes((0.02, 0.27, 0.72, 0.71))
-        draw_dorsal(ax2, brain, roles, palette_hex, True, labels)
+        if a.anterior_up:
+            fig_h = a.width_mm * 1.22
+            fig = plt.figure(figsize=(a.width_mm * MM, fig_h * MM))
+            ax2 = fig.add_axes((0.14, 0.24, 0.72, 0.62))
+        else:
+            fig_h = a.width_mm * 0.80
+            fig = plt.figure(figsize=(a.width_mm * MM, fig_h * MM))
+            ax2 = fig.add_axes((0.02, 0.27, 0.72, 0.71))
+        draw_dorsal(ax2, brain, roles, palette_hex, True, labels, anterior_up=a.anterior_up)
         handles = [Patch(facecolor=palette_hex[k], edgecolor="none", label=l) for k, l in PRIMARY_LEGEND]
         fig.legend(handles=handles, loc="lower center", bbox_to_anchor=(0.5, 0.0), ncol=2, frameon=False,
                    fontsize=FS, handlelength=1.1, handleheight=0.9, columnspacing=0.9, labelspacing=0.3,

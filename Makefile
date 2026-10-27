@@ -193,7 +193,7 @@ figure1:
 	$(PYTHON) $(FIGS)/fig1d_split_3d.py --out $(FIGOUT)/fig1/fig1c_split_primary.png \
 		--run-dir data/artifacts/model_runs/apblock_hemi/pilot20_steps/coronal_ctx4_d2_s0 --primary-only --width-mm 64 --hemi-labels opposite
 	$(PYTHON) $(FIGS)/fig1d_split_3d.py --out $(FIGOUT)/fig1/fig1c_split_2d.png \
-		--run-dir data/artifacts/model_runs/apblock_hemi/pilot20_steps/coronal_ctx4_d2_s0 --primary-only --view 2d --width-mm 66 --hemi-labels opposite
+		--run-dir data/artifacts/model_runs/apblock_hemi/pilot20_steps/coronal_ctx4_d2_s0 --primary-only --view 2d --anterior-up --width-mm 56 --hemi-labels opposite
 	$(PYTHON) $(FIGS)/fig_input_coronal_2p5d.py --mode input --inset --out $(FIGOUT)/fig1/assets/unet_in.png
 	$(PYTHON) $(FIGS)/fig_input_coronal_2p5d.py --mode output --inset --out $(FIGOUT)/fig1/assets/unet_out.png
 	$(PYTHON) $(FIGS)/unet_architecture.py --out $(FIGOUT)/fig1/fig1d_unet.png \
