@@ -186,6 +186,7 @@ def compute():
     p20 = pd.read_csv(SG / "panel20.csv"); p20 = p20[p20.quadrant == IND]
     put("panel_single_s0_r", float(p20.single_s0_r.mean()), "SG panel20.csv")
     put("panel_joint20_s0_r", float(p20.joint20_steps_s0_r.mean()), "SG panel20.csv")
+    put("panel_single_s0_R2", float(p20.single_s0_R2.mean()), "SG panel20.csv (Table 2)")
 
     # Data and design
     qc = json.loads((REPO / "data/derived/registration/qc_registration.json").read_text())

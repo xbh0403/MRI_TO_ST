@@ -1850,5 +1850,9 @@
  "tab1_n_genes_dr_ridgetex_ci_above0": {
   "paper": 20,
   "source": "per_gene_delta_ci_ridge.csv"
+ },
+ "panel_single_s0_R2": {
+  "paper": 0.52,
+  "source": "SG panel20.csv (Table 2)"
  }
 }
