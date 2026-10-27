@@ -93,6 +93,23 @@ def compute():
             put(f"table1_{gene}_{col}", float(r[col]), "per_gene_delta_ci.csv independent")
         put(f"table1_{gene}_ridgetex_r", float(g.loc[gene, "Ridge+tex"]), "quadrant per gene")
 
+    # Table 1 (v2): U-Net minus the ridge baselines, same block bootstrap (make paper-ridge-delta)
+    rpg = P20S / "bootstrap/per_gene_delta_ci_ridge.csv"
+    t1r = pd.read_csv(rpg); t1r = t1r[t1r.stratum == IND].set_index("gene")
+    for gene, r in t1r.iterrows():
+        put(f"tab1_{gene}_ridge_r", float(r.ridge_r), "per_gene_delta_ci_ridge.csv independent")
+        put(f"tab1_{gene}_ridgetex_R2", float(r.ridgetex_R2), "per_gene_delta_ci_ridge.csv independent")
+        for col, key in (("delta_r_ridgetex", "dr_ridgetex"), ("delta_r_ridgetex_bca_lo", "dr_ridgetex_lo"),
+                         ("delta_r_ridgetex_bca_hi", "dr_ridgetex_hi")):
+            put(f"tab1_{gene}_{key}", float(r[col]), "per_gene_delta_ci_ridge.csv independent (BCa)")
+    rsm = P20S / "bootstrap/delta_ci_ridge_summary.csv"
+    for ref in ("ridgetex", "ridge"):
+        for met in ("r", "R2"):
+            for gk in ("", "_WM", "_GM"):
+                put_ci(f"tab1_d{met}_{ref}{gk}", ci(rsm, IND, f"delta_{met}_{ref}{gk}"), "delta_ci_ridge_summary.csv (BCa)")
+    put("tab1_dr_ridgetex_min_gene", float(t1r.delta_r_ridgetex.min()), "per_gene_delta_ci_ridge.csv independent")
+    put("tab1_n_genes_dr_ridgetex_ci_above0", int((t1r.delta_r_ridgetex_bca_lo > 0).sum()), "per_gene_delta_ci_ridge.csv")
+
     # Results: comparison with the region mean (20 genes)
     put_ci("region_r_ci", ci(bci, IND, "region_mean_r"), "bootstrap_ci.csv")
     for stat in ("delta_r", "delta_R2", "delta_r_WM", "delta_r_GM", "group_diff_delta_r"):

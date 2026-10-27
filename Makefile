@@ -316,7 +316,7 @@ APH := cd 03_models && SPLIT=aphemi NUMPY_MADVISE_HUGEPAGE=0
 HASH := \#
 
 .PHONY: paper-train paper-train-main paper-train-epochs paper-train-500 paper-train-single-gene \
-        paper-train-rf paper-baselines paper-tables paper-quadrant paper-bootstrap paper-mirror \
+        paper-train-rf paper-baselines paper-tables paper-quadrant paper-bootstrap paper-ridge-delta paper-mirror \
         paper-single-gene-eval paper-random-subsets paper-rf-table paper-figures paper-fig1 paper-fig2 \
         paper-fig3 paper-fig4 paper-fig5 paper-figS1 paper-verify paper-all
 
@@ -380,6 +380,11 @@ paper-bootstrap:
 	$(APH) RUNS_DIR=$(PE300) $(PYTHON) apblock_bootstrap.py
 	$(APH) PANEL=full500 RUNS_DIR=$(PF500S) $(PYTHON) apblock_bootstrap.py
 
+# Same bootstrap (blocks, resamples, seed, BCa): U-Net minus ridge + texture and minus ridge, per gene
+# and panel means (Table 1). Run after paper-bootstrap; checks its region delta against per_gene_delta_ci.csv.
+paper-ridge-delta:
+	$(APH) RUNS_DIR=$(PP20S) $(PYTHON) apblock_bootstrap_ridge.py
+
 # Mirror lookup on the voxels it covers (Table S1).
 paper-mirror:
 	$(APH) RUNS_DIR=$(PP20S) $(PYTHON) apblock_mirror_covered.py --out $(PP20S)/quadrant/mirror_covered.csv
@@ -404,7 +409,7 @@ paper-rf-table:
 	$(APH) RUNS_DIR=$(PP20S) $(PYTHON) apblock_quadrant_table.py $(RF_UNETS) \
 		--unet "Whole s0=$(PP20S)$(HASH)seeds=0" --unet "Whole ens=$(PP20S)" --out $(PAPER_OUT)/rf_quadrant_table.csv
 
-paper-tables: paper-quadrant paper-bootstrap paper-mirror paper-single-gene-eval paper-random-subsets paper-rf-table
+paper-tables: paper-quadrant paper-bootstrap paper-ridge-delta paper-mirror paper-single-gene-eval paper-random-subsets paper-rf-table
 
 # ---- figure panels (composites are assembled in Illustrator) -------------------------------------------
 paper-fig1: figure1

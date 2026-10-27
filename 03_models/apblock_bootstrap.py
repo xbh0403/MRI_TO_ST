@@ -273,7 +273,7 @@ def main():
     (out / "bootstrap_summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     (out / "README.md").write_text(README.format(run=C.RUNS, base=base, n=a.n_boot))
     for old in out.glob("per_gene_*.csv"):            # superseded per-quadrant files of v1
-        if old.name != "per_gene_delta_ci.csv":
+        if old.name not in ("per_gene_delta_ci.csv", "per_gene_delta_ci_ridge.csv"):   # _ridge: apblock_bootstrap_ridge.py
             old.unlink()
     print("groups:", summary["groups"])
     for s in QUADS + DIST:
