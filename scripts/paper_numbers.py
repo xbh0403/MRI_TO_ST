@@ -142,6 +142,17 @@ def compute():
     put("coarse500_r", quad(fq, IND, "Region coarse"), "full500_steps quadrant")
     put("coarse500_R2", quad(fq, IND, "Region coarse", "mean_R2"), "full500_steps quadrant")
 
+    # Region-mean Methods counts (03_models/apblock_region_stats.py) and per-group gene counts
+    rs = json.load(open(P20S / "quadrant/region_reference_stats.json"))
+    put("ccf_n_labels_50um", int(rs["n_labels_annotation"]), "region_reference_stats.json")
+    for fid in ("LH", "RH"):
+        put(f"region_{fid}_n_structures_test", int(rs[fid]["n_structures"]), "region_reference_stats.json")
+        put(f"region_{fid}_n_structures_no_training", int(rs[fid]["n_structures_no_training"]), "region_reference_stats.json")
+        put(f"region_{fid}_pct_test_fallback", round(100 * rs[fid]["frac_test_voxels_fallback"], 1), "region_reference_stats.json (%, printed to 1 decimal)")
+    pgd = pd.read_csv(P20S / "bootstrap/per_gene_delta_ci.csv").query("stratum == @IND")
+    for gname in ("WM", "GM"):
+        put(f"n_unet_above_region_{gname}", int((pgd[pgd.group == gname].delta_r > 0).sum()), "per_gene_delta_ci.csv")
+
     # Receptive field (seed-0 networks; whole slice = seed 0 of the main ensemble)
     rf = pd.read_csv(RF); rf = rf[rf.quadrant == IND]
     grp = t1.group if "group" in t1.columns else pd.read_csv(pg).query("stratum == @IND").set_index("gene").group

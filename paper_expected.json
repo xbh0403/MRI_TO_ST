@@ -1854,5 +1854,41 @@
  "panel_single_s0_R2": {
   "paper": 0.52,
   "source": "SG panel20.csv (Table 2)"
+ },
+ "ccf_n_labels_50um": {
+  "paper": 670,
+  "source": "region-mean Methods / Results (final_v2)"
+ },
+ "region_LH_n_structures_test": {
+  "paper": 449,
+  "source": "region-mean Methods / Results (final_v2)"
+ },
+ "region_RH_n_structures_test": {
+  "paper": 437,
+  "source": "region-mean Methods / Results (final_v2)"
+ },
+ "region_LH_n_structures_no_training": {
+  "paper": 75,
+  "source": "region-mean Methods / Results (final_v2)"
+ },
+ "region_RH_n_structures_no_training": {
+  "paper": 69,
+  "source": "region-mean Methods / Results (final_v2)"
+ },
+ "region_LH_pct_test_fallback": {
+  "paper": 6.3,
+  "source": "region-mean Methods / Results (final_v2)"
+ },
+ "region_RH_pct_test_fallback": {
+  "paper": 7.6,
+  "source": "region-mean Methods / Results (final_v2)"
+ },
+ "n_unet_above_region_WM": {
+  "paper": 12,
+  "source": "region-mean Methods / Results (final_v2)"
+ },
+ "n_unet_above_region_GM": {
+  "paper": 1,
+  "source": "region-mean Methods / Results (final_v2)"
  }
 }

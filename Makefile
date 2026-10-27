@@ -322,7 +322,7 @@ HASH := \#
 .PHONY: paper-train paper-train-main paper-train-epochs paper-train-500 paper-train-single-gene \
         paper-train-rf paper-baselines paper-tables paper-quadrant paper-bootstrap paper-ridge-delta paper-mirror \
         paper-single-gene-eval paper-random-subsets paper-rf-table paper-figures paper-fig1 paper-fig2 \
-        paper-fig3 paper-fig4 paper-fig5 paper-figS1 paper-table-panel paper-verify paper-all
+        paper-fig3 paper-fig4 paper-fig5 paper-figS1 paper-table-panel paper-region-stats paper-verify paper-all
 
 # ---- training (GPU) ----------------------------------------------------------------------------------
 # Main 20-gene ensemble: five seeds x two folds, 250 epochs, patience 62 (then evaluate_apblock.py).
@@ -435,6 +435,9 @@ paper-fig5:
 		--ci $(P20)/bootstrap/bootstrap_ci.csv --out-dir $(FIGOUT)/fig5_gene_groups
 	$(PYTHON) $(FIGS)/fig5_all_genes.py --per-gene $(SG500) --random-subset $(RSUB500) \
 		--out-dir $(FIGOUT)/fig5_gene_groups
+
+paper-region-stats:
+	$(APH) RUNS_DIR=$(PP20S) $(PYTHON) apblock_region_stats.py --baselines $(AA)/baselines/apblock_hemi --out $(PP20S)/quadrant/region_reference_stats.json
 
 paper-table-panel:
 	$(PYTHON) $(FIGS)/table_panel_correlations.py --out $(FIGOUT)/tables/tableS_panel.tex
