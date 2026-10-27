@@ -172,13 +172,17 @@ def draw_dorsal(ax, brain, roles, palette_hex, primary_only, labels, side="left"
     rgb = np.ones(code.shape + (3,))
     rgb[code >= 0] = pal[code[code >= 0]]
     check_dorsal(rgb, top, own, other, roles, palette_hex, primary_only)
+    # the slit between the olfactory bulbs is outside the mask and would read as a white line inside the
+    # outline: close it (LR only) and draw it in the 'unused' gray, like the midline band it continues
+    closed = ndimage.binary_fill_holes(ndimage.binary_closing(top, structure=np.ones((7, 1), bool)))
+    rgb[closed & ~top] = mpl.colors.to_rgb(palette_hex["unused"])
     n_lr, n_ap = top.shape
     v = VOXEL_50UM
     # rows = LR (index 0 = left), columns = AP (index 0 = anterior). Seen from above with anterior on
     # the left, the animal's right is up, so origin="lower" puts the left hemisphere at the bottom.
     ax.imshow(rgb, origin="lower", extent=(0, n_ap * v, 0, n_lr * v), interpolation="nearest",
               rasterized=True)
-    outline = ndimage.binary_fill_holes(top)        # outer outline only (no line round the slit
+    outline = closed                                 # outer outline only (no line round the slit
                                                     # between the olfactory bulbs)
     outline = np.pad(outline, 1)                     # closes the outline where the brain meets the grid edge
     ax.contour((np.arange(n_ap + 2) - 0.5) * v, (np.arange(n_lr + 2) - 0.5) * v, outline.astype(float), [0.5],
@@ -222,6 +226,8 @@ def main():
     ap.add_argument("--primary-only", action="store_true",
                     help="main-text version: only train / validation / primary test / not used, "
                          "with a dorsal 2D view under the 3D view and one shared legend")
+    ap.add_argument("--view", choices=("both", "2d"), default="both",
+                    help="with --primary-only: 'both' = 3D above the dorsal view, '2d' = dorsal view only")
     ap.add_argument("--out-2d", default=None, help="with --primary-only: also write the dorsal view alone")
     ap.add_argument("--hemi-labels", choices=sorted(HEMI_LABELS), default="seen",
                     help="'seen': Seen/Unseen hemisphere; 'training': Training/Test hemisphere; "
@@ -263,6 +269,19 @@ def main():
         sel = rng.choice(len(xyz), a.n_points, replace=False)
         xyz, code = xyz[sel], code[sel]
     palette = np.array([mpl.colors.to_rgb(r[1]) for r in ROLES])
+
+    if a.primary_only and a.view == "2d":
+        # dorsal view only (Fig. 1c of final_v2): outline, roles, labels, arrow, scale bar, legend
+        fig_h = a.width_mm * 0.80
+        fig = plt.figure(figsize=(a.width_mm * MM, fig_h * MM))
+        ax2 = fig.add_axes((0.02, 0.27, 0.72, 0.71))
+        draw_dorsal(ax2, brain, roles, palette_hex, True, labels)
+        handles = [Patch(facecolor=palette_hex[k], edgecolor="none", label=l) for k, l in PRIMARY_LEGEND]
+        fig.legend(handles=handles, loc="lower center", bbox_to_anchor=(0.5, 0.0), ncol=2, frameon=False,
+                   fontsize=FS, handlelength=1.1, handleheight=0.9, columnspacing=0.9, labelspacing=0.3,
+                   borderaxespad=0.1, handletextpad=0.35)
+        F.save_panel(fig, a.out, dpi=a.dpi)
+        return
 
     if a.primary_only:
         # 3D view on top, dorsal view below, one legend at the bottom (fractions of a fixed-mm figure)

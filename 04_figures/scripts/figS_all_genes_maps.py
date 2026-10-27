@@ -26,8 +26,27 @@ import fig2_primary_test as F2                                       # noqa: E40
 
 FPM = F2.FPM
 # Table 1 order (main.tex, tab:per-gene): white-matter-associated (12), then gray-matter-associated (8)
-ORDER = ["Prkcq", "C030029H02Rik", "Lpar1", "Mog", "Gfap", "St18", "Opalin", "Sox10", "Dock5", "Zfp536",
+# Table 1 order of final (v1; sorted by Delta r vs the region mean). Kept for --order region and the
+# two-page layout, whose page images the video tiles are cropped from.
+ORDER_REGION = ["Prkcq", "C030029H02Rik", "Lpar1", "Mog", "Gfap", "St18", "Opalin", "Sox10", "Dock5", "Zfp536",
          "Klk6", "Zeb2", "Galnt18", "Sv2b", "Caln1", "Rgs4", "Rasgrp1", "Cacng3", "Gda", "St6galnac5"]
+
+
+BOOT = F2.RUN / "bootstrap" / "per_gene_delta_ci_ridge.csv"
+# Table 1 order of final_v2: white-matter-associated genes, then gray-matter-associated, each sorted by
+# Delta r = U-Net minus ridge regression with texture features (descending), on the primary test.
+TABLE1_V2 = ["Zeb2", "Klk6", "Zfp536", "Dock5", "Lpar1", "St18", "Mog", "Opalin", "Sox10", "Prkcq", "Gfap",
+             "C030029H02Rik", "Rasgrp1", "Gda", "Rgs4", "Cacng3", "Sv2b", "St6galnac5", "Caln1", "Galnt18"]
+
+
+def order_ridge():
+    d = pd.read_csv(BOOT)
+    d = d[d.stratum == "independent"]
+    out = []
+    for grp in ("WM", "GM"):
+        out += d[d.group == grp].sort_values("delta_r_ridgetex", ascending=False).gene.tolist()
+    assert out == TABLE1_V2, f"Table 1 order changed: {out}"
+    return out
 
 
 def main():
@@ -35,8 +54,13 @@ def main():
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--dpi", type=int, default=600, help="PNG and rasterized voxel-layer resolution")
     ap.add_argument("--layout", choices=("one-page", "two-page"), default="one-page")
+    ap.add_argument("--order", choices=("ridge", "region"), default=None,
+                    help="gene order: Table 1 of final_v2 (ridge, default for one-page) or of final (region, default for two-page)")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
+    if a.order is None:
+        a.order = "ridge" if a.layout == "one-page" else "region"
+    ORDER = order_ridge() if a.order == "ridge" else ORDER_REGION
     assert sorted(ORDER) == sorted(FPM.C.GENES), "ORDER must list the 20 panel genes"
     FPM.set_fonts()
     members = [F2.RUN / f"coronal_ctx4_d2_s{s}" for s in range(5)]
