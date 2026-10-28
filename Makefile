@@ -320,7 +320,7 @@ APH := cd 03_models && SPLIT=aphemi NUMPY_MADVISE_HUGEPAGE=0
 HASH := \#
 
 .PHONY: paper-train paper-train-main paper-train-epochs paper-train-500 paper-train-single-gene \
-        paper-train-rf paper-baselines paper-tables paper-quadrant paper-bootstrap paper-ridge-delta paper-mirror \
+        paper-train-rf paper-baselines paper-tables paper-quadrant paper-bootstrap paper-ridge-delta paper-mirror paper-mirror-test \
         paper-single-gene-eval paper-random-subsets paper-rf-table paper-figures paper-fig1 paper-fig2 \
         paper-fig3 paper-fig4 paper-fig5 paper-figS1 paper-table-panel paper-region-stats paper-verify paper-all
 
@@ -394,6 +394,12 @@ paper-mirror:
 	$(APH) RUNS_DIR=$(PP20S) $(PYTHON) apblock_mirror_covered.py --out $(PP20S)/quadrant/mirror_covered.csv
 	$(APH) RUNS_DIR=$(PP20S) $(PYTHON) apblock_bootstrap_mirror.py --out $(PP20S)/bootstrap/mirror_covered_ci.csv
 
+# Mirror reference on the test set: each test voxel takes the measured value at its mirror position in the
+# training hemisphere's held-out slabs (uses held-out expression); same bootstrap as paper-bootstrap.
+paper-mirror-test:
+	$(APH) RUNS_DIR=$(PP20S) $(PYTHON) apblock_mirror_test.py --baselines $(AA)/baselines/apblock_hemi --out $(PP20S)/quadrant/mirror_testset.csv
+	$(APH) RUNS_DIR=$(PP20S) $(PYTHON) apblock_bootstrap_mirror_test.py --baselines $(AA)/baselines/apblock_hemi --out $(PP20S)/bootstrap/mirror_testset_ci.csv
+
 # Single-gene networks vs the joint ensemble, ridge + texture and the region means (500 genes).
 paper-single-gene-eval:
 	$(APH) PANEL=full500 RUNS_DIR=$(PF500S) $(PYTHON) evaluate_single_gene_aphemi.py --root $(PSG)
@@ -413,7 +419,7 @@ paper-rf-table:
 	$(APH) RUNS_DIR=$(PP20S) $(PYTHON) apblock_quadrant_table.py $(RF_UNETS) \
 		--unet "Whole s0=$(PP20S)$(HASH)seeds=0" --unet "Whole ens=$(PP20S)" --out $(PAPER_OUT)/rf_quadrant_table.csv
 
-paper-tables: paper-quadrant paper-bootstrap paper-ridge-delta paper-mirror paper-single-gene-eval paper-random-subsets paper-rf-table
+paper-tables: paper-quadrant paper-bootstrap paper-ridge-delta paper-mirror paper-mirror-test paper-single-gene-eval paper-random-subsets paper-rf-table
 
 # ---- figure panels (composites are assembled in Illustrator) -------------------------------------------
 paper-fig1: figure1

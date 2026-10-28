@@ -138,6 +138,17 @@ def compute():
     mci = P20S / "bootstrap/mirror_covered_ci.csv"
     put_ci("unet_minus_mirror_r", ci(mci, "mirror", "delta_r_unet_minus_mirror", key="quadrant"), "mirror_covered_ci.csv")
     put_ci("unet_minus_mirror_R2", ci(mci, "mirror", "delta_R2_unet_minus_mirror", key="quadrant"), "mirror_covered_ci.csv")
+    # Mirror reference on the test set (make paper-mirror-test): held-out slabs of the other hemisphere
+    mt = P20S / "bootstrap/mirror_testset_ci.csv"
+    mtsrc = "mirror_testset_ci.csv (BCa)"
+    put("mirrortest_coverage_pct", round(100 * float(pd.read_csv(mt).coverage.iloc[0]), 1), "mirror_testset_ci.csv (%, printed to 1 decimal)")
+    for key, stat in (("mirror_r", "mirror_mean_r"), ("mirror_R2", "mirror_mean_R2"), ("unet_r", "unet_mean_r"),
+                      ("unet_R2", "unet_mean_R2"), ("dr_WM", "delta_r_unet_minus_mirror_WM"),
+                      ("dr_GM", "delta_r_unet_minus_mirror_GM")):
+        put(f"mirrortest_{key}", ci(mt, IND, stat, key="quadrant")[0], mtsrc)
+    put_ci("mirrortest_dr", ci(mt, IND, "delta_r_unet_minus_mirror", key="quadrant"), mtsrc)
+    put_ci("mirrortest_dR2", ci(mt, IND, "delta_R2_unet_minus_mirror", key="quadrant"), mtsrc)
+    put("mirrortest_n_unet_above", int(round(ci(mt, IND, "n_genes_unet_above_mirror_r", key="quadrant")[0])), mtsrc)
     fq = F500S / "quadrant/quadrant_table.csv"
     put("coarse500_r", quad(fq, IND, "Region coarse"), "full500_steps quadrant")
     put("coarse500_R2", quad(fq, IND, "Region coarse", "mean_R2"), "full500_steps quadrant")

@@ -1890,5 +1890,61 @@
  "n_unet_above_region_GM": {
   "paper": 1,
   "source": "region-mean Methods / Results (final_v2)"
+ },
+ "mirrortest_coverage_pct": {
+  "paper": 95.5,
+  "source": "mirror_testset_ci.csv (%, printed to 1 decimal)"
+ },
+ "mirrortest_mirror_r": {
+  "paper": 0.82,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_mirror_R2": {
+  "paper": 0.637,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_unet_r": {
+  "paper": 0.757,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_unet_R2": {
+  "paper": 0.567,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_dr_WM": {
+  "paper": -0.039,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_dr_GM": {
+  "paper": -0.099,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_dr": {
+  "paper": -0.063,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_dr_lo": {
+  "paper": -0.08,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_dr_hi": {
+  "paper": -0.04,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_dR2": {
+  "paper": -0.07,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_dR2_lo": {
+  "paper": -0.105,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_dR2_hi": {
+  "paper": -0.028,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_n_unet_above": {
+  "paper": 1,
+  "source": "mirror_testset_ci.csv (BCa)"
  }
 }
