@@ -269,5 +269,7 @@ Two supplementary checks of the selection (methods otherwise unchanged):
 ## Release status
 
 The manuscript, submission package and owner-only release notes are maintained
-outside this code repository. A code license and persistent archive identifier
-still require repository-owner decisions before a public archival release.
+outside this code repository. The code is released under the Apache License 2.0
+(see `LICENSE`); the license covers the code only, and the MRI, atlas and MERFISH
+data keep the terms of their original releases. A persistent archive identifier
+still requires a repository-owner decision before a public archival release.
