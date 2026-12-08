@@ -1,47 +1,70 @@
-# Target construction, gene selection and spatial association
+# Gene selection and spatial association
 
-Three distinct analyses live here.
+Two analyses live here, both on the native Allen CCFv3 50-um grid
+(`GRID_TAG = CCFv3_50um_LR_DV_AP_228x160x264`). Grid, input paths, loaders and the
+cell-to-voxel mapping come from `shared/modeling/shared` (`config.py`, `data_io.py`);
+this directory only holds analysis code. Model targets are built by
+`make targets20` / `make targets500` (`shared/modeling/phase1`).
 
-## Model targets
+Both need the registered MRI (`make register`).
 
-build_targets.py delegates to the production implementation in
-shared/modeling/phase1. That path explicitly joins H5AD rows to the Allen
-coordinate table by cell_label before voxelization. The earlier row-order
-shortcut was invalid and is no longer an entry point.
+## Gene-panel selection
 
-    python build_targets.py \
-      --output ../data/derived/targets/target_store.h5
+    make rank-genes      # rank_genes.py -> data/derived/panel/
+    make select-panel    # gene_selection.py --write -> 01_exploration/panel20.txt
 
-    python build_targets.py --all-genes --save-targets log_only \
-      --skip-per-gene-qc \
-      --output ../data/derived/targets/target_store_full500.h5
+The 20-gene panel is the top 20 of the 500 non-Blank genes ranked by the
+maximum |Pearson r|, over the six MRI contrasts (T2, ADC, DWI, FA, A0, MTR;
+Template excluded), between MRI and per-voxel raw_bin_log1p expression (raw
+counts summed per CCFv3 voxel, normalized to 1e4 over the non-Blank genes,
+log1p) in the in-annotation voxels with at least one cell. This is the only
+selection rule.
 
-Targets use raw counts, per-bin normalize_total(1e4), log1p and support-aware
-Gaussian smoothing with sigma (1.5, 1.5, 0.5) voxels. The literal
-majority-vote annotation retains 2,707,777 cells; validity requires smoothed
-support at least three.
+`rank_genes.py` writes `mri_gene_correlations.csv` (gene, contrast, r,
+n_voxels; 3000 rows), `mri_voxel_correlation_ranking.csv` (rank, gene,
+max_abs_r, contrast, signed_r; all 500 genes) and `ranking_meta.json` (grid
+tag, voxel and cell counts). `gene_selection.py` reads the ranking (asserting
+its grid), derives `PANEL20` from it and writes/checks `panel20.txt`;
+`test_gene_panel.py` checks that `panel20.txt` is the top 20 of the ranking
+and that every hardcoded panel copy equals it.
 
-## Gene-panel selection audit
+Leakage: the ranking uses all voxels in both hemispheres and no model. It never
+sees model predictions, but it does see test-hemisphere expression.
 
-    python gene_selection.py
+Fold-internal (leakage-free) panels, a supplementary check:
 
-The bundled 62-gene fold table reproduces the top-20 biased estimate 0.599,
-nested estimate 0.575 and inflation 0.024. This development analysis is
-disclosed separately from the frozen selected-panel model.
+    make rank-genes-hemi   # rank_genes.py --hemisphere {left,right} -> data/derived/panel/hemi_<side>/
+
+`--hemisphere left|right` runs the same ranking on only the voxels of that
+hemisphere's training region in the 03_models hemisphere-transfer split
+(`build_hemisphere_region_masks` on the annotation > 0 mask: same midline and
+five-voxel buffer; left is the L2R training side, right the R2L one). It writes
+the same three files plus `panel20.txt` (top 20, rank order) under
+`hemi_<side>/`; its `ranking_meta.json` also records the side, fold, midline,
+buffer, region size and panel. Without the flag nothing changes. The models
+trained on these panels live in `03_models` (`make leakfree-targets
+leakfree-train`; see its README).
+
+This is not the BrainSMASH endpoint below (processed-log2 cell means in bins
+with at least ten cells); that table gives a different top 20 and is not used
+for selection.
 
 ## BrainSMASH association screen
 
-    python run_brainsmash.py --preflight-only
-    python run_brainsmash.py --n-workers 64
+    make association-preflight    # run_brainsmash.py --paper-only --preflight-only
+    make association              # run_brainsmash.py --paper-only --n-workers $(NWORKERS)
 
-This endpoint averages Allen processed log2 values across cells in 50-um bins
+This endpoint averages Allen processed log2 values across cells in 50-um voxels
 with at least ten cells. It is neither pooled pseudobulk nor spatially smoothed.
-Defaults reproduce the archived seven-channel run, including an auxiliary
-anatomical Template. The manuscript and result gate report only the six MRI
-channels. --paper-only omits Template.
+Without `--paper-only` (`make association-archive`) an auxiliary seventh channel,
+the CCFv3 average template, is added; the manuscript and result gate report
+only the six MRI channels.
 
-Parameters are 1,000 surrogates, knn 1,500, ns 500, pv 70 and seed
-base-plus-gene-index. Use the preflight before the expensive full run.
+Parameters (`config.py`) are 1,000 surrogates, knn 1,500, ns 500, pv 70 and
+seed base-plus-gene-index. Outputs go to `data/artifacts/brainsmash/`;
+the cached preflight and kNN distances record their grid and are refused on
+mismatch. Use the preflight before the expensive full run.
 
-brainsmash_corr.py contains tested mathematical operators; run_brainsmash.py
-provides the missing data loader, cache, parallel execution and final FDR table.
+`brainsmash_corr.py` contains the tested mathematical operators;
+`run_brainsmash.py` provides the data loader, cache, parallel execution and
+final FDR table.

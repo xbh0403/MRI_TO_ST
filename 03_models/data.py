@@ -1,38 +1,38 @@
-"""Data loading + leakage-free hemisphere-transfer fold construction.
+"""Data loading + leakage-free hemisphere-transfer fold construction (native CCFv3 50 um grid).
 
-Input  = 6 z-scored MRI contrasts as 2D slices (coronal / axial / sagittal), optional
-         +-N-slice 2.5D context stacked as channels. Zeroed outside the fold's hemisphere.
-Target = 20-gene support-aware smoothed `mean_log_expr`, loss/eval masked to valid voxels.
-Split  = train one hemisphere, predict the held-out other (folds L2R + R2L), 5-voxel buffer.
+Input  = 6 z-scored registered MRI contrasts as coronal 2D slices, +-N-slice 2.5D context
+         stacked as channels. Zeroed outside the fold's hemisphere.
+Target = support-aware smoothed `mean_log_expr`, loss/eval masked to valid voxels.
+Split  = train one hemisphere, predict the held-out other (folds L2R + R2L), 5-voxel buffer
+         around the brain-mask midline (modeling.shared.hemisphere, shared with the baselines).
+Opt-in (SPLIT=apblock): the target store's contiguous AP-block folds AP0..AP4 instead
+         (prepare_ap_fold; brain mask in place of the hemisphere region).
 """
-import gzip, io, json, zipfile
+import json
 from dataclasses import dataclass
 from functools import lru_cache
 import numpy as np
-import nibabel as nib
 import h5py
 import config as C
+from modeling.shared.data_io import load_mri_contrast
+from modeling.shared.hemisphere import build_hemisphere_region_masks, load_brain_mask_slices
 
 
 # --------------------------------------------------------------------------- raw volumes
-def _read_nii_gz(b):
-    fh = nib.FileHolder(fileobj=io.BytesIO(gzip.decompress(b)))
-    img = nib.Nifti1Image.from_file_map({"image": fh, "header": fh})
-    return np.asarray(img.dataobj)
-
-
 @lru_cache(maxsize=1)
 def load_mri():
-    """(AP, 6, LR, DV) float32."""
-    with zipfile.ZipFile(C.MRI_ZIP) as z:
-        vols = [np.moveaxis(_read_nii_gz(z.read(C.CONTRAST_ZIP[n])).astype(np.float32), 2, 0)
-                for n in C.CONTRASTS]                          # each (LR,DV,AP) -> (AP,LR,DV)
+    """(AP, 6, LR, DV) float32 from the registered CCFv3 MRI (each (LR,DV,AP), shape-checked)."""
+    vols = [np.moveaxis(load_mri_contrast(n), 2, 0) for n in C.CONTRASTS]   # -> (AP,LR,DV)
     return np.stack(vols, axis=1).astype(np.float32)           # (AP, 6, LR, DV)
 
 
-@lru_cache(maxsize=1)
 def load_brain_mask():
-    return np.load(C.BRAIN_MASK)                               # (AP, LR, DV) bool
+    """(AP, LR, DV) bool brain mask (CCFv3 annotation > 0)."""
+    return load_brain_mask_slices()
+
+
+def _attr_str(value):
+    return value.decode() if isinstance(value, bytes) else str(value)
 
 
 def _target_cache_paths():
@@ -49,6 +49,12 @@ def _validate_target_store():
         )
     with h5py.File(C.TARGET_STORE, "r") as f:
         meta = f["meta"]
+        grid = _attr_str(meta.attrs.get("grid", ""))
+        if grid != C.GRID_TAG:
+            raise RuntimeError(
+                f"target store {C.TARGET_STORE} is on grid {grid!r}, expected {C.GRID_TAG!r}; "
+                "rebuild it with 'make targets20' or 'make targets500'"
+            )
         value = meta.attrs["gene_names"]
         if isinstance(value, bytes):
             value = value.decode()
@@ -84,6 +90,11 @@ def load_targets():
                 f"'PANEL={C.PANEL} python cache_targets.py --metadata-only'"
             )
         metadata = json.loads(metadata_path.read_text())
+        if metadata.get("grid") != C.GRID_TAG:
+            raise RuntimeError(
+                f"stale target cache {metadata_path}: grid {metadata.get('grid')!r} != "
+                f"{C.GRID_TAG!r}; rerun 'PANEL={C.PANEL} python cache_targets.py --force'"
+            )
         if metadata.get("genes") != list(C.GENES):
             raise RuntimeError("target-cache gene order does not match the selected PANEL")
         if metadata.get("target_store") != C.TARGET_STORE.name:
@@ -139,17 +150,6 @@ def _stack_context(x, n):
         [x[np.clip(np.arange(K) + o, 0, K - 1)] for o in range(-n, n + 1)], axis=1))
 
 
-def _hemispheres(brain, buf=C.HEMI_BUFFER):
-    """brain (K,H,W) -> (left, right) region masks & midline over the H axis (LR)."""
-    K, H, W = brain.shape
-    occ = np.where(brain.any(axis=(0, 2)))[0]
-    mid = (int(occ[0]) + int(occ[-1])) // 2
-    i = np.arange(H)[None, :, None]
-    left = np.broadcast_to(i <= mid - buf, (K, H, W)) & brain
-    right = np.broadcast_to(i >= mid + buf, (K, H, W)) & brain
-    return left, right
-
-
 def _val_block(train_k, frac=C.VAL_FRACTION, buf=C.VAL_BUFFER_SLICES):
     """Carve a contiguous validation block from the longest run of train slices (high end)."""
     o = sorted(set(int(k) for k in train_k))
@@ -181,61 +181,228 @@ class Fold:
 
 # --------------------------------------------------------------------------- fold builder
 def prepare_fold(train_side, view, context, target_indices=None):
-    """Build one hemisphere-transfer fold, optionally selecting target channels.
+    """Build one coronal hemisphere-transfer fold, optionally selecting target channels.
 
     ``target_indices`` is applied before fold arrays are materialized, allowing
     single-target experiments to use the full target store without copying all
     gene volumes into every worker process. The default preserves the original
     all-target behavior.
     """
+    if view != "coronal":
+        raise ValueError(f"only the coronal view is implemented, got {view!r}")
     x, brain, (y, valid) = load_mri(), load_brain_mask(), load_targets()
     if target_indices is not None:
         target_indices = np.asarray(target_indices, dtype=np.int64)
         y, valid = y[:, target_indices], valid[:, target_indices]
-    if view == "sagittal":
-        return _sagittal(train_side, x, brain, y, valid, context)
-    if view == "axial":                                        # slice axis DV; in-plane (LR, AP)
-        x = np.ascontiguousarray(np.transpose(x, (3, 1, 2, 0)))    # (AP,C,LR,DV)->(DV,C,LR,AP)
-        brain = np.ascontiguousarray(np.transpose(brain, (2, 1, 0)))
-        y = np.ascontiguousarray(np.transpose(y, (3, 1, 2, 0)))
-        valid = np.ascontiguousarray(np.transpose(valid, (3, 1, 2, 0)))
-    elif view != "coronal":
-        raise ValueError(view)
+    return _coronal(train_side, x, brain, y, valid, context)
+
+
+def _coronal(train_side, x, brain, y, valid, context):
+    """x (AP,C,LR,DV), brain (AP,LR,DV), y/valid (AP,G,LR,DV) -> Fold over coronal slices."""
     x = _stack_context(x, context)
-    left, right = _hemispheres(brain)
+    left, right, _ = build_hemisphere_region_masks(brain, C.HEMI_BUFFER)
     tr, te, fid = (left, right, "L2R") if train_side == "left" else (right, left, "R2L")
+    return _fold_from_regions(fid, x, tr, te, y, valid)
+
+
+def _fold_from_regions(fid, x, tr, te, y, valid):
+    """Shared tail of the fold builders. ``x`` is already context-stacked; ``tr``/``te`` are the
+    (AP,LR,DV) training/test input regions: inputs are zeroed outside them, targets are masked to
+    valid voxels inside them, the inner validation block is carved from the training slices and
+    channel statistics come from the remaining training slices only."""
     tr_m, te_m = valid & tr[:, None], valid & te[:, None]
     eff_k, val_k = _val_block(_k_with_valid(tr_m))
     test_k = _k_with_valid(te_m)
     txr, ty, tm, tin = _select(x, y, tr_m, tr, eff_k)
     mean, std = _channel_stats(txr, tin)
-    return Fold(view, fid,
+    return Fold("coronal", fid,
                 _normalize(txr, tin, mean, std), ty, tm, tin,
                 *(_select(x, y, tr_m, tr, val_k, mean, std)[:3]),
                 *(_select(x, y, te_m, te, test_k, mean, std)[:3]),
                 test_k, eff_k)
 
 
-def _sagittal(train_side, x, brain, y, valid, context):
-    """Slice axis = LR (the hemisphere axis): the split is BY SLICE index; each (DV,AP)
-    plane is one hemisphere, input masked to brain."""
-    x = _stack_context(np.ascontiguousarray(np.transpose(x, (2, 1, 3, 0))), context)  # (LR,C,DV,AP)
-    b = np.ascontiguousarray(np.transpose(brain, (1, 2, 0)))                           # (LR,DV,AP)
-    y = np.ascontiguousarray(np.transpose(y, (2, 1, 3, 0)))
-    v = np.ascontiguousarray(np.transpose(valid, (2, 1, 3, 0)))
-    v = v & b[:, None]
-    occ = np.where(b.any(axis=(1, 2)))[0]
-    mid, buf = (int(occ[0]) + int(occ[-1])) // 2, C.HEMI_BUFFER
-    has = [k for k in range(b.shape[0]) if b[k].any() and v[k].any()]
-    if train_side == "left":
-        pool = [k for k in has if k <= mid - buf]; test_k = [k for k in has if k >= mid + buf]; fid = "L2R"
-    else:
-        pool = [k for k in has if k >= mid + buf]; test_k = [k for k in has if k <= mid - buf]; fid = "R2L"
-    eff_k, val_k = _val_block(pool)
-    txr, ty, tm, tin = _select(x, y, v, b, eff_k)
+# --------------------------------------------------------------------------- AP-block folds
+def ap_fold_definitions():
+    """The target store's 5 contiguous AP-block folds (validated), as FoldDefinitions."""
+    from modeling.phase1.splits import read_ap_block_folds
+    _validate_target_store()
+    folds = read_ap_block_folds(C.TARGET_STORE)
+    locked = C.SC.TARGET_STORE_H5
+    if C.TARGET_STORE.resolve() != locked.resolve():          # fold-panel store: same slabs?
+        ref = read_ap_block_folds(locked)
+        if [(f.train_k_set, f.test_k_set, f.buffer_k_set) for f in folds] != \
+                [(f.train_k_set, f.test_k_set, f.buffer_k_set) for f in ref]:
+            raise RuntimeError(f"{C.TARGET_STORE}: AP-block folds differ from {locked}")
+    return folds
+
+
+def middle_fold_definition():
+    """SPLIT=apmid: the single middle-held-out fold built from the store's 5 AP blocks."""
+    from modeling.phase1.splits import middle_holdout_fold
+    blocks = [f.test_k_set for f in ap_fold_definitions()]
+    return middle_holdout_fold(blocks, n_parts=C.APMID_PARTS, buffer_voxels=C.APMID_BUFFER)
+
+
+def split_fold_definitions():
+    """fold id -> FoldDefinition for the opt-in AP splits (all folds of the split)."""
+    if C.SPLIT == "apblock":
+        return {C.ap_fold_id(f.fold_id): f for f in ap_fold_definitions()}
+    if C.SPLIT == "apmid":
+        return {"MID": middle_fold_definition()}
+    if C.SPLIT == "aphemi":                     # both hemisphere folds share the AP layout
+        md = middle_fold_definition()
+        return {"LH": md, "RH": md}
+    raise ValueError(f"SPLIT={C.SPLIT} has no AP fold definitions")
+
+
+def prepare_split_fold(fid, view, context, target_indices=None):
+    """Build fold ``fid`` of the current opt-in AP split (``AP<i>`` or ``MID``)."""
+    if C.SPLIT == "apblock":
+        return prepare_ap_fold(int(fid[2:]), view, context, target_indices)
+    fd = split_fold_definitions()[fid]
+    if C.SPLIT == "aphemi":
+        return _prepare_hemi(fid, fd, view, context, target_indices)
+    return _prepare_from_definition(fid, fd, view, context, target_indices)
+
+
+HEMI_AP_SIDES = {"LH": "left", "RH": "right"}
+
+
+def target_smoothing_radii():
+    """(LR, DV, AP) reach in voxels of the store's target smoothing (scipy truncate=4)."""
+    with h5py.File(C.TARGET_STORE, "r") as f:
+        sigma = json.loads(_attr_str(f["meta"].attrs["sigma"]))
+    return tuple(int(4.0 * float(s) + 0.5) for s in sigma)
+
+
+def _prepare_hemi(fid, fd, view, context, target_indices=None):
+    """SPLIT=aphemi fold ``LH``/``RH`` (see ``_hemi_ap``), with the leakage guards: the AP gap
+    between training slices and same-side test slabs must exceed the AP smoothing radius and the
+    2.5D context; the LR gap between the hemisphere regions (2 * HEMI_BUFFER) must exceed the
+    in-plane smoothing radius."""
+    if view != "coronal":
+        raise ValueError(f"only the coronal view is implemented, got {view!r}")
+    r_lr, r_dv, r_ap = target_smoothing_radii()
+    if _slice_gap(fd.train_k_set, fd.test_k_set) <= max(r_ap, context):
+        raise ValueError(f"{fid}: training slices within the AP smoothing radius/context of the test slabs")
+    if 2 * C.HEMI_BUFFER <= r_lr:
+        raise ValueError(f"{fid}: LR gap {2 * C.HEMI_BUFFER} <= in-plane smoothing radius {r_lr}")
+    x, brain, (y, valid) = load_mri(), load_brain_mask(), load_targets()
+    if target_indices is not None:
+        target_indices = np.asarray(target_indices, dtype=np.int64)
+        y, valid = y[:, target_indices], valid[:, target_indices]
+    covered = fd.train_k_set | fd.test_k_set | fd.buffer_k_set
+    return _hemi_ap(fid, HEMI_AP_SIDES[fid], sorted(fd.train_k_set), sorted(fd.test_k_set),
+                    sorted(covered), x, brain, y, valid, context)
+
+
+def _hemi_ap(fid, side, train_k, test_k, covered_k, x, brain, y, valid, context):
+    """Combined hemisphere x AP fold (SPLIT=aphemi). ``side`` is the training hemisphere.
+
+    TRAIN = training-hemisphere region (build_hemisphere_region_masks, HEMI_BUFFER) on the
+            train_k slices; validation block and channel statistics as in ``_fold_from_regions``.
+    TEST  = (a) training-hemisphere region on the test_k slabs, inputs zeroed outside that
+            hemisphere, followed by (b) the OTHER hemisphere region on every covered slice
+            (train_k, test_k and buffer_k), inputs zeroed outside the other hemisphere. A slice
+            can appear in both parts with different masks; voxel ids stay unique because the two
+            regions are disjoint. The midline band and the training side's AP-buffer slices are
+            in neither set. The network never sees the other hemisphere's MRI in any input."""
+    if set(map(int, train_k)) & set(map(int, test_k)):
+        raise ValueError("train and test slices overlap")
+    if _slice_gap(train_k, test_k) <= context:
+        raise ValueError("training slices within the 2.5D context of the test slabs")
+    x = _stack_context(x, context)
+    left, right, _ = build_hemisphere_region_masks(brain, C.HEMI_BUFFER)
+    own, other = (left, right) if side == "left" else (right, left)
+    n_ap = brain.shape[0]
+    on = lambda ks: np.isin(np.arange(n_ap), np.asarray(list(ks), dtype=np.int64))
+    tr = own & on(train_k)[:, None, None]
+    te_own = own & on(test_k)[:, None, None]
+    te_other = other & on(covered_k)[:, None, None]
+    tr_m = valid & tr[:, None]
+    eff_k, val_k = _val_block(_k_with_valid(tr_m))
+    txr, ty, tm, tin = _select(x, y, tr_m, tr, eff_k)
     mean, std = _channel_stats(txr, tin)
-    return Fold("sagittal", fid,
-                _normalize(txr, tin, mean, std), ty, tm, tin,
-                *(_select(x, y, v, b, val_k, mean, std)[:3]),
-                *(_select(x, y, v, b, test_k, mean, std)[:3]),
-                test_k, eff_k)
+    vx, vy, vm = _select(x, y, tr_m, tr, val_k, mean, std)[:3]
+    parts, test_slices = [], []
+    for region in (te_own, te_other):
+        m = valid & region[:, None]
+        ks = _k_with_valid(m)
+        parts.append(_select(x, y, m, region, ks, mean, std)[:3])
+        test_slices += ks
+    test_x, test_y, test_m = (np.concatenate([p[i] for p in parts]) for i in range(3))
+    return Fold("coronal", fid, _normalize(txr, tin, mean, std), ty, tm, tin,
+                vx, vy, vm, test_x, test_y, test_m, test_slices, eff_k)
+
+
+def prepare_ap_fold(fold_index, view, context, target_indices=None):
+    """Build AP-block fold ``AP{fold_index}`` (opt-in SPLIT=apblock): train on the store's
+    train_k slices (whole brain, both hemispheres), test on its test_k slab; buffer_k slices
+    are in neither. Everything else is the hemisphere-transfer recipe of ``prepare_fold``."""
+    if view != "coronal":
+        raise ValueError(f"only the coronal view is implemented, got {view!r}")
+    fd = next((f for f in ap_fold_definitions() if f.fold_id == int(fold_index)), None)
+    if fd is None:
+        raise ValueError(f"no AP-block fold {fold_index} in {C.TARGET_STORE}")
+    return _prepare_from_definition(fd.fold_id, fd, view, context, target_indices)
+
+
+def _prepare_from_definition(fold_index, fd, view, context, target_indices=None):
+    if view != "coronal":
+        raise ValueError(f"only the coronal view is implemented, got {view!r}")
+    # Target leakage guard: a training target is a Gaussian smooth of cells within
+    # ceil-radius int(4*sigma_AP + 0.5) slices (scipy truncate=4); none may reach the test slab.
+    radius = target_smoothing_ap_radius()
+    if _slice_gap(fd.train_k_set, fd.test_k_set) <= radius:
+        raise ValueError(f"fold {fold_index}: training targets within the AP smoothing radius "
+                         f"({radius}) of the test slab")
+    x, brain, (y, valid) = load_mri(), load_brain_mask(), load_targets()
+    if target_indices is not None:
+        target_indices = np.asarray(target_indices, dtype=np.int64)
+        y, valid = y[:, target_indices], valid[:, target_indices]
+    return _apblock(fold_index, sorted(fd.train_k_set), sorted(fd.test_k_set), x, brain, y, valid,
+                    context)
+
+
+def _apblock(fold_index, train_k, test_k, x, brain, y, valid, context):
+    """AP-block analogue of ``_coronal``. Fold id ``AP{fold_index}``.
+
+    Input masking rule (the one difference in what the network sees):
+      hemisphere transfer: training-slice inputs are zeroed outside the TRAINING hemisphere
+        region (in_mask = tr) and test-slice inputs outside the TEST hemisphere region
+        (in_mask = te); the network never sees the other hemisphere's MRI.
+      AP-block: training- and test-slice inputs are both zeroed outside the brain mask only
+        (in_mask = brain on that slice), i.e. whole-brain MRI, both hemispheres.
+    Targets/loss: valid voxels inside the brain mask of the train_k slices (training) or test_k
+    slab (test). The inner validation block is carved from the train_k slices (``_val_block``);
+    channel statistics come from the remaining training slices only. Slices in neither set
+    (buffer_k, uncovered ends) never contribute targets. Raises if any training slice lies within
+    the +-context 2.5D stack of a test slice (no test-slab MRI in any training input)."""
+    # Input leakage guard: the +-context slices stacked into any training/validation input
+    # never include a test-slab slice (all of train_k, a superset of train+val, is checked).
+    if _slice_gap(train_k, test_k) <= context:
+        raise ValueError(f"training slices within the {context}-slice 2.5D context of the test "
+                         "slab (or overlapping it)")
+    x = _stack_context(x, context)
+    n_ap = brain.shape[0]
+    tr_k, te_k = np.zeros(n_ap, bool), np.zeros(n_ap, bool)
+    tr_k[np.asarray(list(train_k), dtype=np.int64)] = True
+    te_k[np.asarray(list(test_k), dtype=np.int64)] = True
+    tr, te = brain & tr_k[:, None, None], brain & te_k[:, None, None]
+    fid = fold_index if isinstance(fold_index, str) else f"AP{int(fold_index)}"
+    return _fold_from_regions(fid, x, tr, te, y, valid)
+
+
+def _slice_gap(a, b):
+    """Smallest |i - j| between slice sets a and b (0 if they share a slice)."""
+    a, b = np.asarray(sorted(map(int, a))), np.asarray(sorted(map(int, b)))
+    return int(np.abs(a[:, None] - b[None, :]).min())
+
+
+def target_smoothing_ap_radius():
+    """AP reach (slices) of the store's target smoothing: scipy gaussian_filter truncates at
+    4 sigma, radius int(4 * sigma_AP + 0.5); sigma is read from the store's meta (LR, DV, AP)."""
+    with h5py.File(C.TARGET_STORE, "r") as f:
+        sigma = json.loads(_attr_str(f["meta"].attrs["sigma"]))
+    return int(4.0 * float(sigma[2]) + 0.5)

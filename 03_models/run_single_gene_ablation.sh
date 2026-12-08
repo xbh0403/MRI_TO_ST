@@ -5,16 +5,25 @@ cd "$(dirname "$0")"
 export PANEL=full500
 export CUBLAS_WORKSPACE_CONFIG=${CUBLAS_WORKSPACE_CONFIG:-:4096:8}
 NGPU=${NGPU:-1}
+# Optional GPU_LIST="4 5 6 7" maps GPU slots to physical devices (default: 0..NGPU-1).
+# A device may repeat to pack several small single-gene jobs per GPU, e.g.
+# GPU_LIST="0 0 0 1 1 1" runs 6 concurrent jobs on 2 GPUs; NGPU then defaults to the slot count.
+read -r -a GPUS <<< "${GPU_LIST:-$(seq -s ' ' 0 $((NGPU-1)))}"
+if [[ -n "${GPU_LIST:-}" ]]; then NGPU=${#GPUS[@]}; fi
 SEEDS=${SEEDS:-"0"}
 OUT_ROOT=${OUT_ROOT:-../data/artifacts/ablations/single_gene_full500}
 NO_SAVE_MODEL=${NO_SAVE_MODEL:-0}
 read -r -a PY_CMD <<< "${PY:-python}"
 
 available_gpu=$("${PY_CMD[@]}" -c 'import torch; print(torch.cuda.device_count())')
-if ! [[ "$NGPU" =~ ^[1-9][0-9]*$ ]] || (( available_gpu < NGPU )); then
-  echo "NGPU must be positive and no greater than visible CUDA device count (${available_gpu})" >&2
-  exit 2
+if ! [[ "$NGPU" =~ ^[1-9][0-9]*$ ]]; then
+  echo "NGPU must be positive" >&2; exit 2
 fi
+for d in "${GPUS[@]}"; do
+  if ! [[ "$d" =~ ^[0-9]+$ ]] || (( d >= available_gpu )); then
+    echo "GPU ${d} is not a visible CUDA device (count ${available_gpu})" >&2; exit 2
+  fi
+done
 if ! CUDA_VISIBLE_DEVICES=0 "${PY_CMD[@]}" -c \
   'import torch; x=torch.ones(1,device="cuda"); assert x.add(1).item()==2'; then
   echo "CUDA preflight failed" >&2; exit 2
@@ -45,7 +54,7 @@ launch_next() {
   local label="g$(printf '%03d' "$gene")_s${seed}" extra=()
   if [[ "$NO_SAVE_MODEL" == "1" ]]; then extra+=(--no-save-model); fi
   echo "launch ${label} on GPU slot ${gpu}"
-  CUDA_VISIBLE_DEVICES=$gpu "${PY_CMD[@]}" train_single_gene_ablation.py \
+  CUDA_VISIBLE_DEVICES=${GPUS[gpu]} "${PY_CMD[@]}" train_single_gene_ablation.py \
     --gene-index "$gene" --seed "$seed" --out-root "$OUT_ROOT" \
     --progress-position "$gpu" "${extra[@]}" 2>&1 | tee "$OUT_ROOT/logs/${label}.log" &
   local pid=$!; pids+=("$pid"); pid_gpu[$pid]=$gpu; pid_label[$pid]=$label

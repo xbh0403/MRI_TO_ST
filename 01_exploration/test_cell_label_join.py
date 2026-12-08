@@ -34,8 +34,9 @@ class TestCellLabelJoin(unittest.TestCase):
             })
             flat = np.asarray([11, 22, 33], dtype=np.int64)
             in_brain = np.asarray([True, False, True])
+            ijk = np.asarray([[1, 1, 1], [2, 2, 2], [3, 3, 3]], dtype=np.int32)
             row_flat, row_ijk = build_h5ad_row_to_voxel_map(
-                h5ad, coords, flat, in_brain, verbose=False
+                h5ad, coords, flat, in_brain, ijk, verbose=False
             )
             np.testing.assert_array_equal(row_flat, [33, 11, -1, -1])
             np.testing.assert_array_equal(row_ijk[0], [3, 3, 3])

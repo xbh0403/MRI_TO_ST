@@ -11,6 +11,11 @@ from pathlib import Path
 
 import numpy as np
 
+from modeling.shared.config import ANNOTATION_50UM_NRRD, CCF_CSV, H5AD
+
+# Integration tests read staged inputs and skip when they are absent (CI has no data).
+HAVE_INPUTS = ANNOTATION_50UM_NRRD.exists() and CCF_CSV.exists() and H5AD.exists()
+
 
 class TestPhase1Unit(unittest.TestCase):
     """Unit tests (synthetic data -- no real data needed)."""
@@ -49,7 +54,7 @@ class TestPhase1Unit(unittest.TestCase):
         from modeling.phase1.splits import build_blocked_folds, get_ap_range
 
         # Create a small synthetic annotation volume
-        ann = np.zeros((20, 20, 50), dtype=np.uint16)
+        ann = np.zeros((20, 20, 50), dtype=np.uint32)
         ann[5:15, 5:15, 5:45] = 1  # k range: 5 to 44
 
         folds = build_blocked_folds(ann, n_folds=5, buffer_voxels=2)
@@ -67,7 +72,7 @@ class TestPhase1Unit(unittest.TestCase):
         """Train and test sets should not overlap."""
         from modeling.phase1.splits import build_blocked_folds
 
-        ann = np.zeros((20, 20, 50), dtype=np.uint16)
+        ann = np.zeros((20, 20, 50), dtype=np.uint32)
         ann[5:15, 5:15, 5:45] = 1
 
         folds = build_blocked_folds(ann, n_folds=5, buffer_voxels=2)
@@ -120,8 +125,10 @@ class TestPhase1Unit(unittest.TestCase):
         self.assertTrue(np.allclose(recovered.sum_raw_expr, train.sum_raw_expr, atol=1e-6))
         self.assertTrue(np.allclose(recovered.sum_total_raw, train.sum_total_raw, atol=1e-6))
 
+    @unittest.skipUnless(H5AD.exists(), f"{H5AD} missing (the store records its fingerprint)")
     def test_target_store_roundtrip_and_k_subset(self):
-        """HDF5 store should round-trip full stats and subset fold k-slices correctly."""
+        """HDF5 store should round-trip full stats, record the grid, and subset fold k-slices."""
+        from modeling.shared.config import GRID_TAG, SHAPE_50UM
         from modeling.phase1.splits import FoldDefinition
         from modeling.phase1.target_builder import SufficientStatistics
         from modeling.phase1.target_store import (
@@ -132,7 +139,7 @@ class TestPhase1Unit(unittest.TestCase):
             save_target_store,
         )
 
-        shape = (3, 4, 5)
+        shape = SHAPE_50UM
         genes = ["A", "B"]
         n_total = np.zeros(shape, dtype=np.float32)
         n_total[:, :, 1] = 1.0
@@ -160,6 +167,8 @@ class TestPhase1Unit(unittest.TestCase):
 
             meta = load_target_store_metadata(path)
             self.assertEqual(meta["gene_names"], genes)
+            self.assertEqual(meta["grid"], GRID_TAG)
+            self.assertEqual(meta["shape"], SHAPE_50UM)
 
             loaded = load_stats_all(path)
             self.assertTrue(np.array_equal(loaded.n_total, stats.n_total))
@@ -172,16 +181,41 @@ class TestPhase1Unit(unittest.TestCase):
             self.assertEqual(float(test_stats.n_total[:, :, 1].sum()), 0.0)
             self.assertGreater(float(test_stats.n_total[:, :, 3].sum()), 0.0)
 
+    def test_target_store_rejects_other_grid(self):
+        """Stores written on another grid (e.g. the old 256x182x360 DevCCF grid) are refused."""
+        from modeling.phase1.target_builder import SufficientStatistics
+        from modeling.phase1.target_store import save_target_store
 
+        shape = (256, 182, 360)
+        z = np.zeros(shape, dtype=np.float32)
+        stats = SufficientStatistics(z, z[None], z[None], z, ["A"])
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with self.assertRaises(ValueError):
+                save_target_store(Path(tmpdir) / "t.h5", stats, {}, [])
+
+
+@unittest.skipUnless(HAVE_INPUTS, "staged CCFv3 atlas / MERFISH inputs missing")
 class TestPhase1Integration(unittest.TestCase):
     """Integration tests (require real data on disk)."""
 
-    def test_pilot_genes_found(self):
-        """At least 6 of 8 pilot genes should be found in h5ad."""
+    def test_target_genes_found(self):
+        """All 20 panel genes should be found in the h5ad, in panel order."""
+        from modeling.shared.config import load_target_genes
         from modeling.phase1.target_builder import identify_pilot_gene_columns
 
         col_indices, found = identify_pilot_gene_columns()
-        self.assertGreaterEqual(len(found), 6, f"Only {len(found)} pilot genes found: {found}")
+        self.assertEqual(found, load_target_genes())
+
+    def test_cells_land_in_brain(self):
+        """>95% of CSV cells fall in annotated CCFv3 voxels (old DevCCF grid: 72%)."""
+        from modeling.shared.config import SHAPE_50UM
+        from modeling.shared.data_io import build_bin_assignments, load_ccf_coordinates
+
+        coords_df = load_ccf_coordinates()
+        flat_indices, ijk, in_brain = build_bin_assignments(coords_df)
+        self.assertGreater(float(in_brain.mean()), 0.95)
+        self.assertTrue(np.all(ijk[in_brain] < np.asarray(SHAPE_50UM)))
+        self.assertTrue(np.all(flat_indices[~in_brain] == -1))
 
     def test_accumulate_small_chunk(self):
         """Accumulate a small chunk and check shapes/non-negativity."""
@@ -197,7 +231,7 @@ class TestPhase1Integration(unittest.TestCase):
         coords_df = load_ccf_coordinates()
         flat_indices, ijk, in_brain = build_bin_assignments(coords_df, annotation)
         row_flat_idx, row_ijk = build_h5ad_row_to_voxel_map(
-            H5AD, coords_df, flat_indices, in_brain,
+            H5AD, coords_df, flat_indices, in_brain, ijk,
         )
         gene_cols, found_genes = identify_pilot_gene_columns()
 
@@ -229,7 +263,7 @@ class TestPhase1Integration(unittest.TestCase):
         coords_df = load_ccf_coordinates()
         flat_indices, ijk, in_brain = build_bin_assignments(coords_df, annotation)
         row_flat_idx, row_ijk = build_h5ad_row_to_voxel_map(
-            H5AD, coords_df, flat_indices, in_brain,
+            H5AD, coords_df, flat_indices, in_brain, ijk,
         )
         gene_cols, found_genes = identify_pilot_gene_columns()
 
@@ -238,7 +272,9 @@ class TestPhase1Integration(unittest.TestCase):
             H5AD, row_flat_idx, row_ijk, gene_cols, found_genes,
         )
 
-        folds = build_blocked_folds(annotation, n_folds=5, buffer_voxels=5)
+        folds = build_blocked_folds(
+            annotation, n_folds=5, buffer_voxels=5, cell_counts=stats_all.n_total,
+        )
         fold = folds[0]  # Test on first fold only
 
         # Test cells

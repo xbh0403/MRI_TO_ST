@@ -1,5 +1,10 @@
 name: reproducibility-checks
 
+# Offline checks only: no staged data, no GPU. Unit tests that need the CCFv3 atlas,
+# MERFISH, the gene ranking or registered MRI skip when those inputs are absent (the
+# 20-gene panel itself is the tracked 01_exploration/panel20.txt); result gates report
+# PENDING until expected_results.json is frozen.
+
 on:
   push:
   pull_request:
@@ -11,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11.15"
+          python-version: "3.11"
           cache: pip
       - run: pip install -r requirements.txt
-      - run: make verify-offline
+      - run: make verify-offline PYTHON=python

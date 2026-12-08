@@ -1,0 +1,1994 @@
+{
+ "unet_r": {
+  "paper": 0.757,
+  "source": "quadrant_table.csv independent/U-Net steps (250ep)"
+ },
+ "unet_R2": {
+  "paper": 0.568,
+  "source": "quadrant_table.csv independent/U-Net steps (250ep)"
+ },
+ "unet_sameAP_r": {
+  "paper": 0.768,
+  "source": "quadrant_table.csv same_AP/U-Net steps (250ep)"
+ },
+ "unet_sameAP_R2": {
+  "paper": 0.582,
+  "source": "quadrant_table.csv same_AP/U-Net steps (250ep)"
+ },
+ "unet_trainslices_r": {
+  "paper": 0.815,
+  "source": "quadrant_table.csv mirror/U-Net steps (250ep)"
+ },
+ "unet_trainslices_R2": {
+  "paper": 0.666,
+  "source": "quadrant_table.csv mirror/U-Net steps (250ep)"
+ },
+ "ridge_r": {
+  "paper": 0.436,
+  "source": "quadrant_table.csv independent/Ridge"
+ },
+ "ridge_R2": {
+  "paper": 0.181,
+  "source": "quadrant_table.csv independent/Ridge"
+ },
+ "ridge_sameAP_r": {
+  "paper": 0.439,
+  "source": "quadrant_table.csv same_AP/Ridge"
+ },
+ "ridge_sameAP_R2": {
+  "paper": 0.184,
+  "source": "quadrant_table.csv same_AP/Ridge"
+ },
+ "ridge_trainslices_r": {
+  "paper": 0.446,
+  "source": "quadrant_table.csv mirror/Ridge"
+ },
+ "ridge_trainslices_R2": {
+  "paper": 0.202,
+  "source": "quadrant_table.csv mirror/Ridge"
+ },
+ "ridgetex_r": {
+  "paper": 0.505,
+  "source": "quadrant_table.csv independent/Ridge+tex"
+ },
+ "ridgetex_R2": {
+  "paper": 0.249,
+  "source": "quadrant_table.csv independent/Ridge+tex"
+ },
+ "ridgetex_sameAP_r": {
+  "paper": 0.514,
+  "source": "quadrant_table.csv same_AP/Ridge+tex"
+ },
+ "ridgetex_sameAP_R2": {
+  "paper": 0.257,
+  "source": "quadrant_table.csv same_AP/Ridge+tex"
+ },
+ "ridgetex_trainslices_r": {
+  "paper": 0.508,
+  "source": "quadrant_table.csv mirror/Ridge+tex"
+ },
+ "ridgetex_trainslices_R2": {
+  "paper": 0.261,
+  "source": "quadrant_table.csv mirror/Ridge+tex"
+ },
+ "region_r": {
+  "paper": 0.735,
+  "source": "quadrant_table.csv independent/Region fine"
+ },
+ "region_R2": {
+  "paper": 0.536,
+  "source": "quadrant_table.csv independent/Region fine"
+ },
+ "region_sameAP_r": {
+  "paper": 0.741,
+  "source": "quadrant_table.csv same_AP/Region fine"
+ },
+ "region_sameAP_R2": {
+  "paper": 0.546,
+  "source": "quadrant_table.csv same_AP/Region fine"
+ },
+ "region_trainslices_r": {
+  "paper": 0.79,
+  "source": "quadrant_table.csv mirror/Region fine"
+ },
+ "region_trainslices_R2": {
+  "paper": 0.626,
+  "source": "quadrant_table.csv mirror/Region fine"
+ },
+ "unet_r_ci": {
+  "paper": 0.757,
+  "source": "bootstrap_ci.csv independent/unet_mean_r (BCa)"
+ },
+ "unet_r_ci_lo": {
+  "paper": 0.745,
+  "source": "bootstrap_ci.csv independent/unet_mean_r (BCa)"
+ },
+ "unet_r_ci_hi": {
+  "paper": 0.769,
+  "source": "bootstrap_ci.csv independent/unet_mean_r (BCa)"
+ },
+ "unet_n_genes_above_region": {
+  "paper": 13,
+  "source": "quadrant_table.csv"
+ },
+ "unet_min_gene_r": {
+  "paper": 0.636,
+  "source": "quadrant per gene (Caln1)"
+ },
+ "unet_max_gene_r": {
+  "paper": 0.854,
+  "source": "quadrant per gene (Gda)"
+ },
+ "unet_minus_ridgetex_min": {
+  "paper": 0.152,
+  "source": "quadrant per gene"
+ },
+ "n_genes_unet_above_ridgetex": {
+  "paper": 20,
+  "source": "quadrant per gene"
+ },
+ "unet_r_dist0": {
+  "paper": 0.815,
+  "source": "bootstrap_ci.csv dist_0"
+ },
+ "unet_r_dist1_5": {
+  "paper": 0.802,
+  "source": "bootstrap_ci.csv dist_1-5"
+ },
+ "unet_r_dist6_10": {
+  "paper": 0.76,
+  "source": "bootstrap_ci.csv indep_6-10"
+ },
+ "unet_r_dist11_15": {
+  "paper": 0.753,
+  "source": "bootstrap_ci.csv indep_11-15"
+ },
+ "table1_Mog_unet_r": {
+  "paper": 0.808,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Mog_region_r": {
+  "paper": 0.746,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Mog_delta_r": {
+  "paper": 0.062,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Mog_delta_r_bca_lo": {
+  "paper": 0.043,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Mog_delta_r_bca_hi": {
+  "paper": 0.092,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Mog_unet_R2": {
+  "paper": 0.651,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Mog_region_R2": {
+  "paper": 0.55,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Mog_ridgetex_r": {
+  "paper": 0.612,
+  "source": "quadrant per gene"
+ },
+ "table1_Lpar1_unet_r": {
+  "paper": 0.805,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Lpar1_region_r": {
+  "paper": 0.741,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Lpar1_delta_r": {
+  "paper": 0.064,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Lpar1_delta_r_bca_lo": {
+  "paper": 0.039,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Lpar1_delta_r_bca_hi": {
+  "paper": 0.082,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Lpar1_unet_R2": {
+  "paper": 0.648,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Lpar1_region_R2": {
+  "paper": 0.541,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Lpar1_ridgetex_r": {
+  "paper": 0.594,
+  "source": "quadrant per gene"
+ },
+ "table1_Opalin_unet_r": {
+  "paper": 0.787,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Opalin_region_r": {
+  "paper": 0.739,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Opalin_delta_r": {
+  "paper": 0.048,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Opalin_delta_r_bca_lo": {
+  "paper": 0.018,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Opalin_delta_r_bca_hi": {
+  "paper": 0.083,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Opalin_unet_R2": {
+  "paper": 0.61,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Opalin_region_R2": {
+  "paper": 0.537,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Opalin_ridgetex_r": {
+  "paper": 0.603,
+  "source": "quadrant per gene"
+ },
+ "table1_Gfap_unet_r": {
+  "paper": 0.671,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Gfap_region_r": {
+  "paper": 0.611,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Gfap_delta_r": {
+  "paper": 0.06,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Gfap_delta_r_bca_lo": {
+  "paper": 0.012,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Gfap_delta_r_bca_hi": {
+  "paper": 0.105,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Gfap_unet_R2": {
+  "paper": 0.445,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Gfap_region_R2": {
+  "paper": 0.322,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Gfap_ridgetex_r": {
+  "paper": 0.511,
+  "source": "quadrant per gene"
+ },
+ "table1_Dock5_unet_r": {
+  "paper": 0.799,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Dock5_region_r": {
+  "paper": 0.753,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Dock5_delta_r": {
+  "paper": 0.046,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Dock5_delta_r_bca_lo": {
+  "paper": 0.018,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Dock5_delta_r_bca_hi": {
+  "paper": 0.081,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Dock5_unet_R2": {
+  "paper": 0.635,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Dock5_region_R2": {
+  "paper": 0.564,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Dock5_ridgetex_r": {
+  "paper": 0.583,
+  "source": "quadrant per gene"
+ },
+ "table1_Cacng3_unet_r": {
+  "paper": 0.827,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Cacng3_region_r": {
+  "paper": 0.858,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Cacng3_delta_r": {
+  "paper": -0.032,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Cacng3_delta_r_bca_lo": {
+  "paper": -0.059,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Cacng3_delta_r_bca_hi": {
+  "paper": -0.007,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Cacng3_unet_R2": {
+  "paper": 0.642,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Cacng3_region_R2": {
+  "paper": 0.731,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Cacng3_ridgetex_r": {
+  "paper": 0.496,
+  "source": "quadrant per gene"
+ },
+ "table1_Sox10_unet_r": {
+  "paper": 0.773,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Sox10_region_r": {
+  "paper": 0.727,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Sox10_delta_r": {
+  "paper": 0.046,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Sox10_delta_r_bca_lo": {
+  "paper": 0.024,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Sox10_delta_r_bca_hi": {
+  "paper": 0.076,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Sox10_unet_R2": {
+  "paper": 0.592,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Sox10_region_R2": {
+  "paper": 0.521,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Sox10_ridgetex_r": {
+  "paper": 0.596,
+  "source": "quadrant per gene"
+ },
+ "table1_St18_unet_r": {
+  "paper": 0.758,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_St18_region_r": {
+  "paper": 0.703,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_St18_delta_r": {
+  "paper": 0.056,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_St18_delta_r_bca_lo": {
+  "paper": 0.024,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_St18_delta_r_bca_hi": {
+  "paper": 0.076,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_St18_unet_R2": {
+  "paper": 0.568,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_St18_region_R2": {
+  "paper": 0.486,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_St18_ridgetex_r": {
+  "paper": 0.551,
+  "source": "quadrant per gene"
+ },
+ "table1_Caln1_unet_r": {
+  "paper": 0.636,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Caln1_region_r": {
+  "paper": 0.666,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Caln1_delta_r": {
+  "paper": -0.03,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Caln1_delta_r_bca_lo": {
+  "paper": -0.09,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Caln1_delta_r_bca_hi": {
+  "paper": 0.116,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Caln1_unet_R2": {
+  "paper": 0.397,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Caln1_region_R2": {
+  "paper": 0.443,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Caln1_ridgetex_r": {
+  "paper": 0.349,
+  "source": "quadrant per gene"
+ },
+ "table1_C030029H02Rik_unet_r": {
+  "paper": 0.757,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_C030029H02Rik_region_r": {
+  "paper": 0.687,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_C030029H02Rik_delta_r": {
+  "paper": 0.07,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_C030029H02Rik_delta_r_bca_lo": {
+  "paper": 0.048,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_C030029H02Rik_delta_r_bca_hi": {
+  "paper": 0.107,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_C030029H02Rik_unet_R2": {
+  "paper": 0.572,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_C030029H02Rik_region_R2": {
+  "paper": 0.467,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_C030029H02Rik_ridgetex_r": {
+  "paper": 0.605,
+  "source": "quadrant per gene"
+ },
+ "table1_Prkcq_unet_r": {
+  "paper": 0.751,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Prkcq_region_r": {
+  "paper": 0.68,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Prkcq_delta_r": {
+  "paper": 0.072,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Prkcq_delta_r_bca_lo": {
+  "paper": 0.036,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Prkcq_delta_r_bca_hi": {
+  "paper": 0.109,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Prkcq_unet_R2": {
+  "paper": 0.555,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Prkcq_region_R2": {
+  "paper": 0.457,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Prkcq_ridgetex_r": {
+  "paper": 0.586,
+  "source": "quadrant per gene"
+ },
+ "table1_Gda_unet_r": {
+  "paper": 0.854,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Gda_region_r": {
+  "paper": 0.889,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Gda_delta_r": {
+  "paper": -0.035,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Gda_delta_r_bca_lo": {
+  "paper": -0.052,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Gda_delta_r_bca_hi": {
+  "paper": -0.02,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Gda_unet_R2": {
+  "paper": 0.711,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Gda_region_R2": {
+  "paper": 0.789,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Gda_ridgetex_r": {
+  "paper": 0.458,
+  "source": "quadrant per gene"
+ },
+ "table1_Rasgrp1_unet_r": {
+  "paper": 0.838,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Rasgrp1_region_r": {
+  "paper": 0.869,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Rasgrp1_delta_r": {
+  "paper": -0.032,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Rasgrp1_delta_r_bca_lo": {
+  "paper": -0.073,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Rasgrp1_delta_r_bca_hi": {
+  "paper": -0.004,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Rasgrp1_unet_R2": {
+  "paper": 0.701,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Rasgrp1_region_R2": {
+  "paper": 0.754,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Rasgrp1_ridgetex_r": {
+  "paper": 0.38,
+  "source": "quadrant per gene"
+ },
+ "table1_Sv2b_unet_r": {
+  "paper": 0.693,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Sv2b_region_r": {
+  "paper": 0.694,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Sv2b_delta_r": {
+  "paper": -0.001,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Sv2b_delta_r_bca_lo": {
+  "paper": -0.071,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Sv2b_delta_r_bca_hi": {
+  "paper": 0.072,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Sv2b_unet_R2": {
+  "paper": 0.477,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Sv2b_region_R2": {
+  "paper": 0.461,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Sv2b_ridgetex_r": {
+  "paper": 0.382,
+  "source": "quadrant per gene"
+ },
+ "table1_Zfp536_unet_r": {
+  "paper": 0.794,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Zfp536_region_r": {
+  "paper": 0.76,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Zfp536_delta_r": {
+  "paper": 0.035,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Zfp536_delta_r_bca_lo": {
+  "paper": 0.009,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Zfp536_delta_r_bca_hi": {
+  "paper": 0.062,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Zfp536_unet_R2": {
+  "paper": 0.624,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Zfp536_region_R2": {
+  "paper": 0.576,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Zfp536_ridgetex_r": {
+  "paper": 0.556,
+  "source": "quadrant per gene"
+ },
+ "table1_Zeb2_unet_r": {
+  "paper": 0.656,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Zeb2_region_r": {
+  "paper": 0.642,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Zeb2_delta_r": {
+  "paper": 0.014,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Zeb2_delta_r_bca_lo": {
+  "paper": -0.06,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Zeb2_delta_r_bca_hi": {
+  "paper": 0.063,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Zeb2_unet_R2": {
+  "paper": 0.395,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Zeb2_region_R2": {
+  "paper": 0.379,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Zeb2_ridgetex_r": {
+  "paper": 0.379,
+  "source": "quadrant per gene"
+ },
+ "table1_Klk6_unet_r": {
+  "paper": 0.764,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Klk6_region_r": {
+  "paper": 0.732,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Klk6_delta_r": {
+  "paper": 0.032,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Klk6_delta_r_bca_lo": {
+  "paper": -0.074,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Klk6_delta_r_bca_hi": {
+  "paper": 0.114,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Klk6_unet_R2": {
+  "paper": 0.583,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Klk6_region_R2": {
+  "paper": 0.529,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Klk6_ridgetex_r": {
+  "paper": 0.51,
+  "source": "quadrant per gene"
+ },
+ "table1_St6galnac5_unet_r": {
+  "paper": 0.741,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_St6galnac5_region_r": {
+  "paper": 0.779,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_St6galnac5_delta_r": {
+  "paper": -0.038,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_St6galnac5_delta_r_bca_lo": {
+  "paper": -0.086,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_St6galnac5_delta_r_bca_hi": {
+  "paper": 0.019,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_St6galnac5_unet_R2": {
+  "paper": 0.53,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_St6galnac5_region_R2": {
+  "paper": 0.607,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_St6galnac5_ridgetex_r": {
+  "paper": 0.449,
+  "source": "quadrant per gene"
+ },
+ "table1_Rgs4_unet_r": {
+  "paper": 0.795,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Rgs4_region_r": {
+  "paper": 0.826,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Rgs4_delta_r": {
+  "paper": -0.03,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Rgs4_delta_r_bca_lo": {
+  "paper": -0.078,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Rgs4_delta_r_bca_hi": {
+  "paper": -0.002,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Rgs4_unet_R2": {
+  "paper": 0.616,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Rgs4_region_R2": {
+  "paper": 0.676,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Rgs4_ridgetex_r": {
+  "paper": 0.432,
+  "source": "quadrant per gene"
+ },
+ "table1_Galnt18_unet_r": {
+  "paper": 0.64,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Galnt18_region_r": {
+  "paper": 0.595,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Galnt18_delta_r": {
+  "paper": 0.045,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Galnt18_delta_r_bca_lo": {
+  "paper": 0.004,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Galnt18_delta_r_bca_hi": {
+  "paper": 0.063,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Galnt18_unet_R2": {
+  "paper": 0.407,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Galnt18_region_R2": {
+  "paper": 0.337,
+  "source": "per_gene_delta_ci.csv independent"
+ },
+ "table1_Galnt18_ridgetex_r": {
+  "paper": 0.476,
+  "source": "quadrant per gene"
+ },
+ "region_r_ci": {
+  "paper": 0.735,
+  "source": "bootstrap_ci.csv"
+ },
+ "region_r_ci_lo": {
+  "paper": 0.724,
+  "source": "bootstrap_ci.csv"
+ },
+ "region_r_ci_hi": {
+  "paper": 0.745,
+  "source": "bootstrap_ci.csv"
+ },
+ "delta_r": {
+  "paper": 0.023,
+  "source": "bootstrap_ci.csv independent"
+ },
+ "delta_r_lo": {
+  "paper": -0.001,
+  "source": "bootstrap_ci.csv independent"
+ },
+ "delta_r_hi": {
+  "paper": 0.04,
+  "source": "bootstrap_ci.csv independent"
+ },
+ "delta_R2": {
+  "paper": 0.032,
+  "source": "bootstrap_ci.csv independent"
+ },
+ "delta_R2_lo": {
+  "paper": 0.001,
+  "source": "bootstrap_ci.csv independent"
+ },
+ "delta_R2_hi": {
+  "paper": 0.056,
+  "source": "bootstrap_ci.csv independent"
+ },
+ "delta_r_WM": {
+  "paper": 0.05,
+  "source": "bootstrap_ci.csv independent"
+ },
+ "delta_r_WM_lo": {
+  "paper": 0.023,
+  "source": "bootstrap_ci.csv independent"
+ },
+ "delta_r_WM_hi": {
+  "paper": 0.068,
+  "source": "bootstrap_ci.csv independent"
+ },
+ "delta_r_GM": {
+  "paper": -0.019,
+  "source": "bootstrap_ci.csv independent"
+ },
+ "delta_r_GM_lo": {
+  "paper": -0.043,
+  "source": "bootstrap_ci.csv independent"
+ },
+ "delta_r_GM_hi": {
+  "paper": 0.007,
+  "source": "bootstrap_ci.csv independent"
+ },
+ "group_diff_delta_r": {
+  "paper": 0.07,
+  "source": "bootstrap_ci.csv independent"
+ },
+ "group_diff_delta_r_lo": {
+  "paper": 0.048,
+  "source": "bootstrap_ci.csv independent"
+ },
+ "group_diff_delta_r_hi": {
+  "paper": 0.094,
+  "source": "bootstrap_ci.csv independent"
+ },
+ "unet_mean_r_WM": {
+  "paper": 0.76,
+  "source": "bootstrap_ci.csv independent"
+ },
+ "unet_mean_r_GM": {
+  "paper": 0.753,
+  "source": "bootstrap_ci.csv independent"
+ },
+ "region_mean_r_WM": {
+  "paper": 0.71,
+  "source": "bootstrap_ci.csv independent"
+ },
+ "region_mean_r_GM": {
+  "paper": 0.772,
+  "source": "bootstrap_ci.csv independent"
+ },
+ "ep120_unet_r": {
+  "paper": 0.745,
+  "source": "pilot20/bootstrap"
+ },
+ "ep120_unet_R2": {
+  "paper": 0.548,
+  "source": "pilot20/bootstrap"
+ },
+ "ep120_delta_r": {
+  "paper": 0.01,
+  "source": "pilot20/bootstrap"
+ },
+ "ep120_delta_r_lo": {
+  "paper": -0.012,
+  "source": "pilot20/bootstrap"
+ },
+ "ep120_delta_r_hi": {
+  "paper": 0.032,
+  "source": "pilot20/bootstrap"
+ },
+ "ep120_delta_r_WM": {
+  "paper": 0.046,
+  "source": "pilot20/bootstrap"
+ },
+ "ep120_delta_r_WM_lo": {
+  "paper": 0.019,
+  "source": "pilot20/bootstrap"
+ },
+ "ep120_delta_r_WM_hi": {
+  "paper": 0.068,
+  "source": "pilot20/bootstrap"
+ },
+ "ep120_delta_r_GM": {
+  "paper": -0.045,
+  "source": "pilot20/bootstrap"
+ },
+ "ep120_delta_r_GM_lo": {
+  "paper": -0.073,
+  "source": "pilot20/bootstrap"
+ },
+ "ep120_delta_r_GM_hi": {
+  "paper": -0.01,
+  "source": "pilot20/bootstrap"
+ },
+ "ep300_unet_r": {
+  "paper": 0.756,
+  "source": "pilot20_ep300/bootstrap"
+ },
+ "ep300_unet_R2": {
+  "paper": 0.566,
+  "source": "pilot20_ep300/bootstrap"
+ },
+ "ep300_delta_r": {
+  "paper": 0.021,
+  "source": "pilot20_ep300/bootstrap"
+ },
+ "ep300_delta_r_lo": {
+  "paper": -0.001,
+  "source": "pilot20_ep300/bootstrap"
+ },
+ "ep300_delta_r_hi": {
+  "paper": 0.039,
+  "source": "pilot20_ep300/bootstrap"
+ },
+ "ep300_delta_r_WM": {
+  "paper": 0.05,
+  "source": "pilot20_ep300/bootstrap"
+ },
+ "ep300_delta_r_WM_lo": {
+  "paper": 0.025,
+  "source": "pilot20_ep300/bootstrap"
+ },
+ "ep300_delta_r_WM_hi": {
+  "paper": 0.069,
+  "source": "pilot20_ep300/bootstrap"
+ },
+ "ep300_delta_r_GM": {
+  "paper": -0.022,
+  "source": "pilot20_ep300/bootstrap"
+ },
+ "ep300_delta_r_GM_lo": {
+  "paper": -0.046,
+  "source": "pilot20_ep300/bootstrap"
+ },
+ "ep300_delta_r_GM_hi": {
+  "paper": 0.003,
+  "source": "pilot20_ep300/bootstrap"
+ },
+ "coarse_r": {
+  "paper": 0.692,
+  "source": "quadrant_table.csv Region coarse"
+ },
+ "coarse_R2": {
+  "paper": 0.479,
+  "source": "quadrant_table.csv Region coarse"
+ },
+ "coarse_sameAP_r": {
+  "paper": 0.695,
+  "source": "quadrant_table.csv Region coarse"
+ },
+ "coarse_sameAP_R2": {
+  "paper": 0.483,
+  "source": "quadrant_table.csv Region coarse"
+ },
+ "coarse_trainslices_r": {
+  "paper": 0.69,
+  "source": "quadrant_table.csv Region coarse"
+ },
+ "coarse_trainslices_R2": {
+  "paper": 0.482,
+  "source": "quadrant_table.csv Region coarse"
+ },
+ "mirrorcov_mirror_r": {
+  "paper": 0.801,
+  "source": "mirror_covered.csv"
+ },
+ "mirrorcov_mirror_R2": {
+  "paper": 0.599,
+  "source": "mirror_covered.csv"
+ },
+ "mirrorcov_coverage": {
+  "paper": 0.974,
+  "source": "mirror_covered.csv"
+ },
+ "mirrorcov_unet_r": {
+  "paper": 0.815,
+  "source": "mirror_covered.csv"
+ },
+ "mirrorcov_unet_R2": {
+  "paper": 0.666,
+  "source": "mirror_covered.csv"
+ },
+ "mirrorcov_region_r": {
+  "paper": 0.79,
+  "source": "mirror_covered.csv"
+ },
+ "mirrorcov_region_R2": {
+  "paper": 0.626,
+  "source": "mirror_covered.csv"
+ },
+ "unet_minus_mirror_r": {
+  "paper": 0.015,
+  "source": "mirror_covered_ci.csv"
+ },
+ "unet_minus_mirror_r_lo": {
+  "paper": -0.007,
+  "source": "mirror_covered_ci.csv"
+ },
+ "unet_minus_mirror_r_hi": {
+  "paper": 0.03,
+  "source": "mirror_covered_ci.csv"
+ },
+ "unet_minus_mirror_R2": {
+  "paper": 0.067,
+  "source": "mirror_covered_ci.csv"
+ },
+ "unet_minus_mirror_R2_lo": {
+  "paper": 0.031,
+  "source": "mirror_covered_ci.csv"
+ },
+ "unet_minus_mirror_R2_hi": {
+  "paper": 0.094,
+  "source": "mirror_covered_ci.csv"
+ },
+ "coarse500_r": {
+  "paper": 0.52,
+  "source": "full500_steps quadrant"
+ },
+ "coarse500_R2": {
+  "paper": 0.278,
+  "source": "full500_steps quadrant"
+ },
+ "rf8_seed0_r": {
+  "paper": 0.566,
+  "source": "paper/rf_quadrant_table_per_gene.csv"
+ },
+ "rf8_seed0_r_WM": {
+  "paper": 0.587,
+  "source": "rf table + gene groups"
+ },
+ "rf8_seed0_r_GM": {
+  "paper": 0.535,
+  "source": "rf table + gene groups"
+ },
+ "rf14_seed0_r": {
+  "paper": 0.631,
+  "source": "paper/rf_quadrant_table_per_gene.csv"
+ },
+ "rf14_seed0_r_WM": {
+  "paper": 0.651,
+  "source": "rf table + gene groups"
+ },
+ "rf14_seed0_r_GM": {
+  "paper": 0.602,
+  "source": "rf table + gene groups"
+ },
+ "rf24_seed0_r": {
+  "paper": 0.674,
+  "source": "paper/rf_quadrant_table_per_gene.csv"
+ },
+ "rf24_seed0_r_WM": {
+  "paper": 0.687,
+  "source": "rf table + gene groups"
+ },
+ "rf24_seed0_r_GM": {
+  "paper": 0.655,
+  "source": "rf table + gene groups"
+ },
+ "rf44_seed0_r": {
+  "paper": 0.717,
+  "source": "paper/rf_quadrant_table_per_gene.csv"
+ },
+ "rf44_seed0_r_WM": {
+  "paper": 0.723,
+  "source": "rf table + gene groups"
+ },
+ "rf44_seed0_r_GM": {
+  "paper": 0.707,
+  "source": "rf table + gene groups"
+ },
+ "rf84_seed0_r": {
+  "paper": 0.748,
+  "source": "paper/rf_quadrant_table_per_gene.csv"
+ },
+ "rf84_seed0_r_WM": {
+  "paper": 0.752,
+  "source": "rf table + gene groups"
+ },
+ "rf84_seed0_r_GM": {
+  "paper": 0.743,
+  "source": "rf table + gene groups"
+ },
+ "rf124_seed0_r": {
+  "paper": 0.758,
+  "source": "paper/rf_quadrant_table_per_gene.csv"
+ },
+ "rf124_seed0_r_WM": {
+  "paper": 0.759,
+  "source": "rf table + gene groups"
+ },
+ "rf124_seed0_r_GM": {
+  "paper": 0.757,
+  "source": "rf table + gene groups"
+ },
+ "whole_seed0_r": {
+  "paper": 0.734,
+  "source": "paper/rf_quadrant_table_per_gene.csv"
+ },
+ "whole_seed0_r_WM": {
+  "paper": 0.739,
+  "source": "rf table + gene groups"
+ },
+ "whole_seed0_r_GM": {
+  "paper": 0.728,
+  "source": "rf table + gene groups"
+ },
+ "rf_gain_below_2p2": {
+  "paper": 0.151,
+  "source": "derived"
+ },
+ "rf_gain_above_2p2": {
+  "paper": 0.041,
+  "source": "derived"
+ },
+ "joint500_r": {
+  "paper": 0.438,
+  "source": "full500_steps bootstrap"
+ },
+ "joint500_r_lo": {
+  "paper": 0.398,
+  "source": "full500_steps bootstrap"
+ },
+ "joint500_r_hi": {
+  "paper": 0.469,
+  "source": "full500_steps bootstrap"
+ },
+ "joint500_R2": {
+  "paper": 0.174,
+  "source": "full500_steps bootstrap"
+ },
+ "joint500_panel_r": {
+  "paper": 0.644,
+  "source": "full500_steps quadrant per gene, panel genes"
+ },
+ "single_r": {
+  "paper": 0.473,
+  "source": "SG summary.csv"
+ },
+ "single_R2": {
+  "paper": 0.222,
+  "source": "SG summary.csv"
+ },
+ "single_median_r": {
+  "paper": 0.489,
+  "source": "SG summary.csv"
+ },
+ "joint_s0_r": {
+  "paper": 0.385,
+  "source": "SG summary.csv"
+ },
+ "n_single_above_joint_s0": {
+  "paper": 411,
+  "source": "SG summary.csv"
+ },
+ "ridgetex500_r": {
+  "paper": 0.257,
+  "source": "SG summary.csv"
+ },
+ "ridgetex500_R2": {
+  "paper": 0.054,
+  "source": "SG summary.csv"
+ },
+ "n_single_above_ridgetex": {
+  "paper": 482,
+  "source": "SG summary.csv"
+ },
+ "region500_r": {
+  "paper": 0.584,
+  "source": "SG summary.csv"
+ },
+ "region500_R2": {
+  "paper": 0.323,
+  "source": "SG summary.csv"
+ },
+ "n_single_above_region": {
+  "paper": 41,
+  "source": "SG summary.csv"
+ },
+ "single_minus_joint_s0": {
+  "paper": 0.088,
+  "source": "SG bootstrap_ci.csv"
+ },
+ "single_minus_joint_s0_lo": {
+  "paper": 0.049,
+  "source": "SG bootstrap_ci.csv"
+ },
+ "single_minus_joint_s0_hi": {
+  "paper": 0.12,
+  "source": "SG bootstrap_ci.csv"
+ },
+ "single_minus_region": {
+  "paper": -0.111,
+  "source": "SG bootstrap_ci.csv"
+ },
+ "single_minus_region_lo": {
+  "paper": -0.141,
+  "source": "SG bootstrap_ci.csv"
+ },
+ "single_minus_region_hi": {
+  "paper": -0.077,
+  "source": "SG bootstrap_ci.csv"
+ },
+ "single_minus_region_WM": {
+  "paper": -0.082,
+  "source": "SG bootstrap_ci.csv"
+ },
+ "single_minus_region_GM": {
+  "paper": -0.121,
+  "source": "SG bootstrap_ci.csv"
+ },
+ "single_region_group_diff": {
+  "paper": 0.039,
+  "source": "SG bootstrap_ci.csv"
+ },
+ "single_region_group_diff_lo": {
+  "paper": 0.027,
+  "source": "SG bootstrap_ci.csv"
+ },
+ "single_region_group_diff_hi": {
+  "paper": 0.053,
+  "source": "SG bootstrap_ci.csv"
+ },
+ "single_q25": {
+  "paper": 0.342,
+  "source": "SG per_gene.csv"
+ },
+ "single_q75": {
+  "paper": 0.612,
+  "source": "SG per_gene.csv"
+ },
+ "n_single_gt_0p5": {
+  "paper": 237,
+  "source": "SG per_gene.csv"
+ },
+ "n_single_gt_0p7": {
+  "paper": 50,
+  "source": "SG per_gene.csv"
+ },
+ "n_single_lt_0p2": {
+  "paper": 30,
+  "source": "SG per_gene.csv"
+ },
+ "n_single_positive": {
+  "paper": 500,
+  "source": "SG per_gene.csv"
+ },
+ "n_single_ge_0p6": {
+  "paper": 135,
+  "source": "SG per_gene.csv (Fig. 4b bracket)"
+ },
+ "panel_single_s0_r": {
+  "paper": 0.722,
+  "source": "SG panel20.csv"
+ },
+ "panel_joint20_s0_r": {
+  "paper": 0.734,
+  "source": "SG panel20.csv"
+ },
+ "registration_dice": {
+  "paper": 0.984,
+  "source": "qc_registration.json"
+ },
+ "registration_label_agreement": {
+  "paper": 0.888,
+  "source": "qc_registration.json"
+ },
+ "cells_in_brain": {
+  "paper": 3649474,
+  "source": "expected_results.json target_lineage (make verify-data-all)"
+ },
+ "sections_with_ccf": {
+  "paper": 53,
+  "source": "expected_results.json target_lineage"
+ },
+ "sections_acquired": {
+  "paper": 59,
+  "source": "expected_results.json target_lineage"
+ },
+ "tab1_Mog_ridge_r": {
+  "paper": 0.54,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Mog_ridgetex_R2": {
+  "paper": 0.366,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Mog_dr_ridgetex": {
+  "paper": 0.195,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Mog_dr_ridgetex_lo": {
+  "paper": 0.139,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Mog_dr_ridgetex_hi": {
+  "paper": 0.292,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Lpar1_ridge_r": {
+  "paper": 0.523,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Lpar1_ridgetex_R2": {
+  "paper": 0.342,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Lpar1_dr_ridgetex": {
+  "paper": 0.211,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Lpar1_dr_ridgetex_lo": {
+  "paper": 0.145,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Lpar1_dr_ridgetex_hi": {
+  "paper": 0.318,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Opalin_ridge_r": {
+  "paper": 0.514,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Opalin_ridgetex_R2": {
+  "paper": 0.344,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Opalin_dr_ridgetex": {
+  "paper": 0.184,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Opalin_dr_ridgetex_lo": {
+  "paper": 0.127,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Opalin_dr_ridgetex_hi": {
+  "paper": 0.285,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Gfap_ridge_r": {
+  "paper": 0.402,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Gfap_ridgetex_R2": {
+  "paper": 0.259,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Gfap_dr_ridgetex": {
+  "paper": 0.16,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Gfap_dr_ridgetex_lo": {
+  "paper": 0.124,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Gfap_dr_ridgetex_hi": {
+  "paper": 0.195,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Dock5_ridge_r": {
+  "paper": 0.515,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Dock5_ridgetex_R2": {
+  "paper": 0.332,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Dock5_dr_ridgetex": {
+  "paper": 0.216,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Dock5_dr_ridgetex_lo": {
+  "paper": 0.13,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Dock5_dr_ridgetex_hi": {
+  "paper": 0.337,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Cacng3_ridge_r": {
+  "paper": 0.408,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Cacng3_ridgetex_R2": {
+  "paper": 0.207,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Cacng3_dr_ridgetex": {
+  "paper": 0.331,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Cacng3_dr_ridgetex_lo": {
+  "paper": 0.266,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Cacng3_dr_ridgetex_hi": {
+  "paper": 0.388,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Sox10_ridge_r": {
+  "paper": 0.531,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Sox10_ridgetex_R2": {
+  "paper": 0.339,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Sox10_dr_ridgetex": {
+  "paper": 0.177,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Sox10_dr_ridgetex_lo": {
+  "paper": 0.124,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Sox10_dr_ridgetex_hi": {
+  "paper": 0.261,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_St18_ridge_r": {
+  "paper": 0.485,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_St18_ridgetex_R2": {
+  "paper": 0.287,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_St18_dr_ridgetex": {
+  "paper": 0.208,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_St18_dr_ridgetex_lo": {
+  "paper": 0.177,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_St18_dr_ridgetex_hi": {
+  "paper": 0.262,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Caln1_ridge_r": {
+  "paper": 0.304,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Caln1_ridgetex_R2": {
+  "paper": 0.12,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Caln1_dr_ridgetex": {
+  "paper": 0.287,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Caln1_dr_ridgetex_lo": {
+  "paper": 0.172,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Caln1_dr_ridgetex_hi": {
+  "paper": 0.36,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_C030029H02Rik_ridge_r": {
+  "paper": 0.534,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_C030029H02Rik_ridgetex_R2": {
+  "paper": 0.358,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_C030029H02Rik_dr_ridgetex": {
+  "paper": 0.152,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_C030029H02Rik_dr_ridgetex_lo": {
+  "paper": 0.093,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_C030029H02Rik_dr_ridgetex_hi": {
+  "paper": 0.259,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Prkcq_ridge_r": {
+  "paper": 0.504,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Prkcq_ridgetex_R2": {
+  "paper": 0.336,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Prkcq_dr_ridgetex": {
+  "paper": 0.165,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Prkcq_dr_ridgetex_lo": {
+  "paper": 0.073,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Prkcq_dr_ridgetex_hi": {
+  "paper": 0.321,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Gda_ridge_r": {
+  "paper": 0.375,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Gda_ridgetex_R2": {
+  "paper": 0.18,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Gda_dr_ridgetex": {
+  "paper": 0.396,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Gda_dr_ridgetex_lo": {
+  "paper": 0.344,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Gda_dr_ridgetex_hi": {
+  "paper": 0.473,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Rasgrp1_ridge_r": {
+  "paper": 0.304,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Rasgrp1_ridgetex_R2": {
+  "paper": 0.124,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Rasgrp1_dr_ridgetex": {
+  "paper": 0.457,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Rasgrp1_dr_ridgetex_lo": {
+  "paper": 0.372,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Rasgrp1_dr_ridgetex_hi": {
+  "paper": 0.564,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Sv2b_ridge_r": {
+  "paper": 0.317,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Sv2b_ridgetex_R2": {
+  "paper": 0.144,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Sv2b_dr_ridgetex": {
+  "paper": 0.311,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Sv2b_dr_ridgetex_lo": {
+  "paper": 0.255,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Sv2b_dr_ridgetex_hi": {
+  "paper": 0.37,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Zfp536_ridge_r": {
+  "paper": 0.49,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Zfp536_ridgetex_R2": {
+  "paper": 0.291,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Zfp536_dr_ridgetex": {
+  "paper": 0.239,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Zfp536_dr_ridgetex_lo": {
+  "paper": 0.158,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Zfp536_dr_ridgetex_hi": {
+  "paper": 0.333,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Zeb2_ridge_r": {
+  "paper": 0.345,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Zeb2_ridgetex_R2": {
+  "paper": 0.118,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Zeb2_dr_ridgetex": {
+  "paper": 0.277,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Zeb2_dr_ridgetex_lo": {
+  "paper": 0.207,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Zeb2_dr_ridgetex_hi": {
+  "paper": 0.322,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Klk6_ridge_r": {
+  "paper": 0.481,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Klk6_ridgetex_R2": {
+  "paper": 0.246,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Klk6_dr_ridgetex": {
+  "paper": 0.254,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Klk6_dr_ridgetex_lo": {
+  "paper": 0.198,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Klk6_dr_ridgetex_hi": {
+  "paper": 0.318,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_St6galnac5_ridge_r": {
+  "paper": 0.392,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_St6galnac5_ridgetex_R2": {
+  "paper": 0.185,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_St6galnac5_dr_ridgetex": {
+  "paper": 0.292,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_St6galnac5_dr_ridgetex_lo": {
+  "paper": 0.182,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_St6galnac5_dr_ridgetex_hi": {
+  "paper": 0.369,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Rgs4_ridge_r": {
+  "paper": 0.309,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Rgs4_ridgetex_R2": {
+  "paper": 0.166,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Rgs4_dr_ridgetex": {
+  "paper": 0.363,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Rgs4_dr_ridgetex_lo": {
+  "paper": 0.313,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Rgs4_dr_ridgetex_hi": {
+  "paper": 0.421,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Galnt18_ridge_r": {
+  "paper": 0.441,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Galnt18_ridgetex_R2": {
+  "paper": 0.226,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_Galnt18_dr_ridgetex": {
+  "paper": 0.164,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Galnt18_dr_ridgetex_lo": {
+  "paper": 0.103,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_Galnt18_dr_ridgetex_hi": {
+  "paper": 0.245,
+  "source": "per_gene_delta_ci_ridge.csv independent (BCa)"
+ },
+ "tab1_dr_ridgetex": {
+  "paper": 0.252,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dr_ridgetex_lo": {
+  "paper": 0.201,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dr_ridgetex_hi": {
+  "paper": 0.323,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dr_ridgetex_WM": {
+  "paper": 0.203,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dr_ridgetex_WM_lo": {
+  "paper": 0.151,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dr_ridgetex_WM_hi": {
+  "paper": 0.284,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dr_ridgetex_GM": {
+  "paper": 0.325,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dr_ridgetex_GM_lo": {
+  "paper": 0.272,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dr_ridgetex_GM_hi": {
+  "paper": 0.381,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dR2_ridgetex": {
+  "paper": 0.319,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dR2_ridgetex_lo": {
+  "paper": 0.262,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dR2_ridgetex_hi": {
+  "paper": 0.475,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dR2_ridgetex_WM": {
+  "paper": 0.272,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dR2_ridgetex_WM_lo": {
+  "paper": 0.215,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dR2_ridgetex_WM_hi": {
+  "paper": 0.371,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dR2_ridgetex_GM": {
+  "paper": 0.391,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dR2_ridgetex_GM_lo": {
+  "paper": 0.324,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dR2_ridgetex_GM_hi": {
+  "paper": 0.612,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dr_ridge": {
+  "paper": 0.322,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dr_ridge_lo": {
+  "paper": 0.265,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dr_ridge_hi": {
+  "paper": 0.392,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dr_ridge_WM": {
+  "paper": 0.272,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dr_ridge_WM_lo": {
+  "paper": 0.212,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dr_ridge_WM_hi": {
+  "paper": 0.354,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dr_ridge_GM": {
+  "paper": 0.397,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dr_ridge_GM_lo": {
+  "paper": 0.337,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dr_ridge_GM_hi": {
+  "paper": 0.453,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dR2_ridge": {
+  "paper": 0.387,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dR2_ridge_lo": {
+  "paper": 0.33,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dR2_ridge_hi": {
+  "paper": 0.552,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dR2_ridge_WM": {
+  "paper": 0.344,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dR2_ridge_WM_lo": {
+  "paper": 0.285,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dR2_ridge_WM_hi": {
+  "paper": 0.44,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dR2_ridge_GM": {
+  "paper": 0.451,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dR2_ridge_GM_lo": {
+  "paper": 0.379,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dR2_ridge_GM_hi": {
+  "paper": 0.689,
+  "source": "delta_ci_ridge_summary.csv (BCa)"
+ },
+ "tab1_dr_ridgetex_min_gene": {
+  "paper": 0.152,
+  "source": "per_gene_delta_ci_ridge.csv independent"
+ },
+ "tab1_n_genes_dr_ridgetex_ci_above0": {
+  "paper": 20,
+  "source": "per_gene_delta_ci_ridge.csv"
+ },
+ "panel_single_s0_R2": {
+  "paper": 0.52,
+  "source": "SG panel20.csv (Table 2)"
+ },
+ "ccf_n_labels_50um": {
+  "paper": 670,
+  "source": "region-mean Methods / Results (final_v2)"
+ },
+ "region_LH_n_structures_test": {
+  "paper": 449,
+  "source": "region-mean Methods / Results (final_v2)"
+ },
+ "region_RH_n_structures_test": {
+  "paper": 437,
+  "source": "region-mean Methods / Results (final_v2)"
+ },
+ "region_LH_n_structures_no_training": {
+  "paper": 75,
+  "source": "region-mean Methods / Results (final_v2)"
+ },
+ "region_RH_n_structures_no_training": {
+  "paper": 69,
+  "source": "region-mean Methods / Results (final_v2)"
+ },
+ "region_LH_pct_test_fallback": {
+  "paper": 6.3,
+  "source": "region-mean Methods / Results (final_v2)"
+ },
+ "region_RH_pct_test_fallback": {
+  "paper": 7.6,
+  "source": "region-mean Methods / Results (final_v2)"
+ },
+ "n_unet_above_region_WM": {
+  "paper": 12,
+  "source": "region-mean Methods / Results (final_v2)"
+ },
+ "n_unet_above_region_GM": {
+  "paper": 1,
+  "source": "region-mean Methods / Results (final_v2)"
+ },
+ "mirrortest_coverage_pct": {
+  "paper": 95.5,
+  "source": "mirror_testset_ci.csv (%, printed to 1 decimal)"
+ },
+ "mirrortest_mirror_r": {
+  "paper": 0.82,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_mirror_R2": {
+  "paper": 0.637,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_unet_r": {
+  "paper": 0.757,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_unet_R2": {
+  "paper": 0.567,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_dr_WM": {
+  "paper": -0.039,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_dr_GM": {
+  "paper": -0.099,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_dr": {
+  "paper": -0.063,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_dr_lo": {
+  "paper": -0.08,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_dr_hi": {
+  "paper": -0.04,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_dR2": {
+  "paper": -0.07,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_dR2_lo": {
+  "paper": -0.105,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_dR2_hi": {
+  "paper": -0.028,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "mirrortest_n_unet_above": {
+  "paper": 1,
+  "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "tracts_n_test_voxels": {
+  "paper": 31698,
+  "source": "fiber_tracts_ci.csv"
+ },
+ "tracts_n_structures": {
+  "paper": 58,
+  "source": "fiber_tracts_ci.csv"
+ },
+ "tracts_delta_r_WM": {
+  "paper": 0.212,
+  "source": "fiber_tracts_ci.csv (BCa)"
+ },
+ "tracts_delta_r_WM_lo": {
+  "paper": 0.144,
+  "source": "fiber_tracts_ci.csv (BCa)"
+ },
+ "tracts_delta_r_WM_hi": {
+  "paper": 0.324,
+  "source": "fiber_tracts_ci.csv (BCa)"
+ },
+ "tracts_delta_r_GM": {
+  "paper": 0.125,
+  "source": "fiber_tracts_ci.csv (BCa)"
+ },
+ "tracts_delta_r_GM_lo": {
+  "paper": 0.065,
+  "source": "fiber_tracts_ci.csv (BCa)"
+ },
+ "tracts_delta_r_GM_hi": {
+  "paper": 0.184,
+  "source": "fiber_tracts_ci.csv (BCa)"
+ },
+ "tracts_within_r_WM": {
+  "paper": 0.483,
+  "source": "fiber_tracts_ci.csv (BCa)"
+ },
+ "tracts_within_r_WM_lo": {
+  "paper": 0.419,
+  "source": "fiber_tracts_ci.csv (BCa)"
+ },
+ "tracts_within_r_WM_hi": {
+  "paper": 0.536,
+  "source": "fiber_tracts_ci.csv (BCa)"
+ }
+}

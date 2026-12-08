@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Verify frozen inputs, repo-local staging, and essential schemas."""
+"""Verify staged inputs, grid assets, derived stores and essential schemas.
+
+Everything is checked against the native CCFv3 50 um grid (REBUILD_SPEC.md). Derived
+assets that have not been built yet, and result numbers that are still pending in
+expected_results.json, are reported as PENDING rather than failing.
+"""
 from __future__ import annotations
 
 import argparse
@@ -11,9 +16,16 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "shared"))
+from modeling.shared.config import (  # noqa: E402
+    GRID_JSON, GRID_TAG, MRI_CONTRASTS_NO_TEMPLATE, SHAPE_50UM, load_target_genes, mri_path,
+)
+
 MANIFEST = ROOT / "data" / "manifests" / "paper_inputs.json"
 ARTIFACT_MANIFEST = ROOT / "data" / "manifests" / "paper_artifacts.json"
 EXPECTED = json.loads((ROOT / "expected_results.json").read_text())
+FROZEN = EXPECTED.get("status") == "FROZEN"
+MERFISH = ROOT / "data" / "external" / "merfish"
 
 
 def sha256(path):
@@ -33,14 +45,25 @@ def selected(asset, scope):
     return True
 
 
+def lineage_check(failures, label, observed, key):
+    """Compare against target_lineage[key]; report observed value while it is pending."""
+    expected = EXPECTED["target_lineage"].get(key)
+    if expected is None:
+        print(f"{label}: {observed} (expected value PENDING)")
+    elif observed != expected:
+        failures.append(f"{label} {observed} != {expected}")
+
+
 def verify_manifest(scope, fast):
     manifest = json.loads(MANIFEST.read_text())
     failures = []
-    if manifest.get("schema_version") != 1 or not isinstance(manifest.get("assets"), list):
+    if manifest.get("schema_version") != 2 or not isinstance(manifest.get("assets"), list):
         return ["invalid input-manifest schema"]
+    if manifest.get("grid") != GRID_TAG:
+        return [f"input manifest grid {manifest.get('grid')!r} != {GRID_TAG!r}"]
     seen_ids, seen_paths = set(), set()
     for asset in manifest["assets"]:
-        required = {"id", "path", "size_bytes", "scopes", "source", "role"}
+        required = {"id", "path", "kind", "size_bytes", "sha256", "scopes", "source", "role"}
         missing_fields = required - set(asset)
         rel = Path(asset.get("path", ""))
         if missing_fields:
@@ -54,17 +77,20 @@ def verify_manifest(scope, fast):
         if not selected(asset, scope):
             continue
         path = ROOT / asset["path"]
-        asset_failures = []
+        if asset.get("status") == "pending":
+            state = "present, not yet frozen in manifest" if path.exists() else "not built"
+            print(f"{asset['id']}: PENDING ({state})")
+            continue
         if not path.exists():
             failures.append(f"missing {asset['id']}: {path}")
             continue
+        asset_failures = []
         size = path.stat().st_size
         if size != int(asset["size_bytes"]):
             asset_failures.append(f"size mismatch {asset['id']}: {size} != {asset['size_bytes']}")
-        expected_hash = asset.get("sha256")
-        if expected_hash and not fast:
+        if asset["sha256"] and not fast:
             observed = sha256(path)
-            if observed != expected_hash:
+            if observed != asset["sha256"]:
                 asset_failures.append(f"SHA-256 mismatch {asset['id']}: {observed}")
         failures.extend(asset_failures)
         print(f"{asset['id']}: {size:,} bytes {'FAIL' if asset_failures else 'PASS'}")
@@ -77,8 +103,13 @@ def verify_artifact_manifest(scope, fast):
     if not ARTIFACT_MANIFEST.is_file():
         return [f"missing artifact manifest: {ARTIFACT_MANIFEST}"]
     manifest = json.loads(ARTIFACT_MANIFEST.read_text())
+    if manifest.get("status") != "FROZEN":
+        print(f"artifact manifest: PENDING (status {manifest.get('status')!r})")
+        return []
     if manifest.get("schema_version") != 1 or not isinstance(manifest.get("files"), list):
         return ["invalid artifact-manifest schema"]
+    if manifest.get("grid") != GRID_TAG:
+        return [f"artifact manifest grid {manifest.get('grid')!r} != {GRID_TAG!r}"]
     failures, seen = [], set()
     for item in manifest["files"]:
         rel = Path(item.get("path", ""))
@@ -98,25 +129,83 @@ def verify_artifact_manifest(scope, fast):
     return failures
 
 
-def verify_schemas(scope):
+def verify_grid(np):
+    """Grid assets (scripts/build_grid_assets.py) and registered MRI on the CCFv3 grid."""
     failures = []
-    try:
-        import h5py
-        import numpy as np
-    except ImportError as exc:
-        return [f"schema checks require the pinned environment: {exc}"]
+    from modeling.shared.data_io import load_annotation_50um, load_mri_contrast
 
+    if not GRID_JSON.is_file():
+        print("grid assets: PENDING (run `make grid-assets`)")
+    else:
+        meta = json.loads(GRID_JSON.read_text())
+        if meta.get("grid") != GRID_TAG or tuple(meta.get("shape", ())) != SHAPE_50UM:
+            failures.append(f"{GRID_JSON}: grid {meta.get('grid')!r} {meta.get('shape')}")
+        for name, info in meta.get("files", {}).items():
+            path = GRID_JSON.parent / name
+            if not path.is_file() or sha256(path) != info["sha256"]:
+                failures.append(f"grid asset missing or changed since grid.json: {path}")
+                continue
+            arr = np.load(path, mmap_mode="r")
+            if tuple(arr.shape) != SHAPE_50UM or str(arr.dtype) != info["dtype"]:
+                failures.append(f"{path}: shape={arr.shape} dtype={arr.dtype}")
+        mask_path = GRID_JSON.parent / "brain_mask_50um.npy"
+        if mask_path.is_file():
+            annotation = load_annotation_50um()
+            if not np.array_equal(np.load(mask_path), annotation > 0):
+                failures.append(f"{mask_path}: does not equal annotation > 0")
+        print(f"grid assets ({GRID_TAG}): {'FAIL' if failures else 'PASS'}")
+
+    present = [c for c in MRI_CONTRASTS_NO_TEMPLATE if mri_path(c).is_file()]
+    if not present:
+        print("registered MRI: PENDING (run `make register`)")
+    for name in present:
+        try:
+            arr = load_mri_contrast(name)          # asserts SHAPE_50UM
+        except Exception as exc:                   # noqa: BLE001 - report every contrast
+            failures.append(f"registered MRI {name}: {exc}")
+            continue
+        if arr.dtype != np.float32 or not np.isfinite(arr).all():
+            failures.append(f"registered MRI {name}: dtype={arr.dtype} or non-finite values")
+    if present:
+        print(f"registered MRI: {len(present)}/6 present")
+
+    # LR flip symmetry of the native annotation (LR is axis 0).
+    annotation = load_annotation_50um()
+    flipped = np.flip(annotation, axis=0)
+    support, flipped_support = annotation > 0, flipped > 0
+    denominator = float(support.sum() + flipped_support.sum())
+    label_dice = float(2 * ((annotation == flipped) & support & flipped_support).sum()) / denominator
+    mask_dice = float(2 * (support & flipped_support).sum()) / denominator
+    for label, value, key in (("annotation LR label Dice", label_dice, "annotation_lr_label_dice"),
+                              ("annotation LR mask Dice", mask_dice, "annotation_lr_mask_dice")):
+        expected = EXPECTED["target_lineage"].get(key)
+        if expected is None:
+            print(f"{label}: {value:.6f} (expected value PENDING)")
+        elif not np.isclose(value, expected, atol=1e-12):
+            failures.append(f"{label} {value} != {expected}")
+    return failures
+
+
+def verify_target_stores(h5py, np):
+    failures = []
+    genes500 = json.loads((ROOT / "03_models/data/genes_full500.json").read_text())
     for rel, n_genes in [
         ("data/derived/targets/target_store.h5", 20),
         ("data/derived/targets/target_store_full500.h5", 500),
     ]:
         path = ROOT / rel
         if not path.exists():
+            print(f"{rel}: PENDING (not built)")
             continue
         with h5py.File(path, "r") as h:
+            grid = h["meta"].attrs.get("grid")
+            if isinstance(grid, bytes):
+                grid = grid.decode()
+            if grid != GRID_TAG:
+                failures.append(f"{rel}: grid {grid!r} != {GRID_TAG!r}")
             y = h["all_targets/mean_log_expr"]
             v = h["all_targets/valid_masks"]
-            expected = (n_genes, 256, 182, 360)
+            expected = (n_genes, *SHAPE_50UM)
             if tuple(y.shape) != expected or tuple(v.shape) != expected:
                 failures.append(f"{rel}: invalid target shape y={y.shape}, valid={v.shape}")
             if not np.issubdtype(y.dtype, np.floating) or v.dtype not in (np.dtype(bool), np.dtype("uint8")):
@@ -127,37 +216,32 @@ def verify_schemas(scope):
             genes = json.loads(value) if isinstance(value, str) else [
                 x.decode() if isinstance(x, bytes) else str(x) for x in value
             ]
-            if len(genes) != n_genes or len(set(genes)) != n_genes:
-                failures.append(f"{rel}: invalid gene metadata")
             if n_genes == 20:
-                lineage = EXPECTED["target_lineage"]
-                if genes != EXPECTED["pilot20_gene_order"]:
-                    failures.append(f"{rel}: gene order differs from the frozen pilot20 order")
-                included_cells = int(np.rint(np.sum(
-                    h["stats_all/n_total"][:], dtype=np.float64
-                )))
-                if included_cells != lineage["included_cells"]:
-                    failures.append(
-                        f"{rel}: included cells {included_cells} != "
-                        f"{lineage['included_cells']}"
-                    )
+                if genes != load_target_genes():
+                    failures.append(f"{rel}: gene order differs from 01_exploration/panel20.txt")
+                included = int(np.rint(np.sum(h["stats_all/n_total"][:], dtype=np.float64)))
+                lineage_check(failures, f"{rel}: included cells", included, "included_cells")
                 reference_valid = h["all_targets/valid_masks"][0]
-                valid_voxels = int(np.count_nonzero(reference_valid))
-                if valid_voxels != lineage["valid_voxels_per_gene"]:
-                    failures.append(
-                        f"{rel}: valid voxels {valid_voxels} != "
-                        f"{lineage['valid_voxels_per_gene']}"
-                    )
+                lineage_check(failures, f"{rel}: valid voxels per gene",
+                              int(np.count_nonzero(reference_valid)), "valid_voxels_per_gene")
                 for gene_index in range(1, n_genes):
-                    if not np.array_equal(
-                        reference_valid, h["all_targets/valid_masks"][gene_index]
-                    ):
+                    if not np.array_equal(reference_valid, h["all_targets/valid_masks"][gene_index]):
                         failures.append(f"{rel}: validity masks differ by gene")
                         break
-            if n_genes == 500:
-                expected_genes = json.loads((ROOT / "03_models/data/genes_full500.json").read_text())
-                if genes != expected_genes:
-                    failures.append(f"{rel}: gene order differs from genes_full500.json")
+            elif genes != genes500:
+                failures.append(f"{rel}: gene order differs from genes_full500.json")
+        print(f"{rel}: checked")
+    return failures
+
+
+def verify_schemas(scope):
+    try:
+        import h5py
+        import numpy as np
+    except ImportError as exc:
+        return [f"schema checks require the pinned environment: {exc}"]
+    failures = verify_grid(np)
+    failures += verify_target_stores(h5py, np)
 
     mri = ROOT / "data/external/mri/P56.zip"
     if mri.exists():
@@ -165,6 +249,9 @@ def verify_schemas(scope):
             "P56/P56_MRI-T2_50um.nii.gz", "P56/P56_MRI-adc_50um.nii.gz",
             "P56/P56_MRI-dwi_50um.nii.gz", "P56/P56_MRI-fa_50um.nii.gz",
             "P56/Extras/P56_MRI-a0_50um.nii.gz", "P56/Extras/P56_MRI-MTR_50um.nii.gz",
+            # registration moving image / QC labels (CCFv3 warped into P56 by the DevCCF release)
+            "P56/P56_CCFv3_20um.nii.gz", "P56/P56_CCFv3_Annotation_20um.nii.gz",
+            "P56/P56_MRI-MaskBrain_50um.nii.gz",   # registration QC (MRI mask vs annotation)
         }
         with zipfile.ZipFile(mri) as z:
             missing = expected_members - set(z.namelist())
@@ -173,107 +260,51 @@ def verify_schemas(scope):
 
     if scope in {"raw", "all"}:
         for name in ("C57BL6J-638850-raw.h5ad", "C57BL6J-638850-log2-002.h5ad"):
-            path = ROOT / "data/external/ccfv3/merfish/expression" / name
+            path = MERFISH / "expression" / name
             if not path.exists():
                 continue
             with h5py.File(path, "r") as h:
-                if h["obs/cell_label"].shape[0] != 4_334_174:
-                    failures.append(f"{name}: unexpected cell count")
+                lineage_check(failures, f"{name}: cells", int(h["obs/cell_label"].shape[0]), "raw_cells")
                 symbols = h["var/gene_symbol"].shape[0]
                 if symbols < 500:
                     failures.append(f"{name}: expected at least 500 probes, found {symbols}")
                 if name.endswith("-raw.h5ad"):
-                    section_group = h["obs/brain_section_label"]
-                    acquired_sections = int(np.unique(section_group["codes"][:]).size)
-                    if acquired_sections != EXPECTED["target_lineage"]["acquired_sections"]:
-                        failures.append(
-                            f"{name}: acquired sections {acquired_sections} != "
-                            f"{EXPECTED['target_lineage']['acquired_sections']}"
-                        )
+                    sections = int(np.unique(h["obs/brain_section_label"]["codes"][:]).size)
+                    lineage_check(failures, f"{name}: acquired sections", sections, "acquired_sections")
 
         import pandas as pd
-        sys.path.insert(0, str(ROOT / "shared"))
+        from modeling.shared.config import CCF_CSV
         from modeling.shared.data_io import build_bin_assignments
 
-        coords_path = (ROOT / "data/external/ccfv3/merfish/coords" /
-                       "abc_merfish_ccf_coordinates_joined.csv.gz")
-        coords = pd.read_csv(
-            coords_path,
-            usecols=["x_ccf", "y_ccf", "z_ccf", "brain_section_label"],
-            dtype={"brain_section_label": str},
-        )
-        lineage = EXPECTED["target_lineage"]
-        if len(coords) != lineage["coordinate_joined_cells"]:
-            failures.append(
-                f"coordinate join rows {len(coords)} != {lineage['coordinate_joined_cells']}"
-            )
-        joined_sections = int(coords["brain_section_label"].nunique())
-        if joined_sections != lineage["coordinate_joined_sections"]:
-            failures.append(
-                f"coordinate join sections {joined_sections} != "
-                f"{lineage['coordinate_joined_sections']}"
-            )
-        annotation_model_order = np.transpose(
-            np.load(ROOT / "02_baselines/data/annotation_50um.npy", mmap_mode="r"),
-            (1, 2, 0),
-        )
-        _, _, in_brain = build_bin_assignments(coords, annotation_model_order)
-        included_cells = int(in_brain.sum())
-        included_sections = int(coords.loc[in_brain, "brain_section_label"].nunique())
-        if included_cells != lineage["included_cells"]:
-            failures.append(f"in-brain cells {included_cells} != {lineage['included_cells']}")
-        if included_sections != lineage["included_sections"]:
-            failures.append(
-                f"in-brain sections {included_sections} != {lineage['included_sections']}"
-            )
-
-    for rel, shape in [
-        ("02_baselines/data/brain_mask_50um.npy", (360, 256, 182)),
-        ("02_baselines/data/annotation_50um.npy", (360, 256, 182)),
-        ("02_baselines/data/template_50um.npy", (360, 256, 182)),
-        ("03_models/data/brain_mask_50um.npy", (360, 256, 182)),
-    ]:
-        arr = np.load(ROOT / rel, mmap_mode="r")
-        if tuple(arr.shape) != shape:
-            failures.append(f"{rel}: shape={arr.shape}, expected={shape}")
-
-    annotation = np.load(ROOT / "02_baselines/data/annotation_50um.npy", mmap_mode="r")
-    expected_mask = annotation > 0
-    for rel in ("02_baselines/data/brain_mask_50um.npy", "03_models/data/brain_mask_50um.npy"):
-        mask = np.load(ROOT / rel, mmap_mode="r")
-        if not np.array_equal(mask, expected_mask):
-            failures.append(f"{rel}: does not equal annotation > 0")
-
-    annotation_model_order = np.transpose(annotation, (1, 2, 0))
-    flipped = np.flip(annotation_model_order, axis=0)
-    support = annotation_model_order > 0
-    flipped_support = flipped > 0
-    denominator = float(support.sum() + flipped_support.sum())
-    label_dice = float(2 * ((annotation_model_order == flipped) & support & flipped_support).sum()) / denominator
-    mask_dice = float(2 * (support & flipped_support).sum()) / denominator
-    lineage = EXPECTED["target_lineage"]
-    if not np.isclose(label_dice, lineage["annotation_lr_label_dice"], atol=1e-12):
-        failures.append(f"annotation label flip Dice {label_dice}")
-    if not np.isclose(mask_dice, lineage["annotation_lr_mask_dice"], atol=1e-12):
-        failures.append(f"annotation mask flip Dice {mask_dice}")
+        coords = pd.read_csv(CCF_CSV, usecols=["x_ccf", "y_ccf", "z_ccf", "brain_section_label"],
+                             dtype={"brain_section_label": str})
+        lineage_check(failures, "coordinate join rows", len(coords), "coordinate_joined_cells")
+        lineage_check(failures, "coordinate join sections",
+                      int(coords["brain_section_label"].nunique()), "coordinate_joined_sections")
+        _, _, in_brain = build_bin_assignments(coords)
+        lineage_check(failures, "in-brain cells", int(in_brain.sum()), "included_cells")
+        lineage_check(failures, "in-brain sections",
+                      int(coords.loc[in_brain, "brain_section_label"].nunique()), "included_sections")
 
     if scope == "all":
-        # Cache is streamed AP-slice first for efficient training reads.
-        expected = (360, 500, 256, 182)
+        # Cache is streamed AP-slice first for efficient training reads: (AP, genes, LR, DV).
+        expected = (SHAPE_50UM[2], 500, SHAPE_50UM[0], SHAPE_50UM[1])
         for rel in (
             "data/derived/targets/target_store_full500.ylog.npy",
             "data/derived/targets/target_store_full500.valid.npy",
         ):
-            arr = np.load(ROOT / rel, mmap_mode="r")
+            path = ROOT / rel
+            if not path.is_file():
+                print(f"{rel}: PENDING (run `make cache500`)")
+                continue
+            arr = np.load(path, mmap_mode="r")
             if tuple(arr.shape) != expected:
                 failures.append(f"{rel}: shape={arr.shape}, expected={expected}")
         sidecar_path = ROOT / "data/derived/targets/target_store_full500.cache.json"
-        if not sidecar_path.is_file():
-            failures.append(f"missing cache lineage sidecar: {sidecar_path}")
-        else:
+        inputs = json.loads(MANIFEST.read_text())["assets"]
+        target = next(x for x in inputs if x["id"] == "target_store_full500")
+        if sidecar_path.is_file() and target["sha256"]:
             sidecar = json.loads(sidecar_path.read_text())
-            inputs = json.loads(MANIFEST.read_text())["assets"]
-            target = next(x for x in inputs if x["id"] == "target_store_full500")
             if (sidecar.get("target_store_sha256") != target["sha256"] or
                     sidecar.get("genes") != json.loads(
                         (ROOT / "03_models/data/genes_full500.json").read_text()
@@ -283,8 +314,11 @@ def verify_schemas(scope):
 
 
 def verify_artifacts(scope):
-    """Check that the locally staged paper artifacts can drive re-evaluation."""
+    """Check that the locally staged run artifacts can drive re-evaluation."""
     if scope != "all":
+        return []
+    if not FROZEN:
+        print("run artifacts: PENDING (expected_results.json not frozen)")
         return []
     failures = []
     runs = ROOT / "data" / "artifacts" / "model_runs"
@@ -319,13 +353,18 @@ def verify_artifacts(scope):
 def verify_ignored():
     candidates = [
         "data/external/mri/P56.zip",
-        "data/external/ccfv3/merfish/expression/C57BL6J-638850-raw.h5ad",
+        "data/external/ccfv3_native/annotation_50.nrrd",
+        "data/external/merfish",
+        "data/derived/grid/annotation_50um.npy",
+        "data/derived/registration/P56_MRI-T2_in_CCFv3_50um.nii.gz",
         "data/derived/targets/target_store.h5",
         "data/derived/targets/target_store_full500.ylog.npy",
         "data/artifacts/model_runs/pilot20",
         "data/artifacts/model_runs/full500",
         "data/artifacts/baselines/hemisphere_transfer",
         "data/artifacts/brainsmash",
+        "data/artifacts/ablations",
+        "04_figures/generated/fig1/hemisphere_transfer.png",
     ]
     failures = []
     if not (ROOT / ".git").exists():

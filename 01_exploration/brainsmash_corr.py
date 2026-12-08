@@ -6,11 +6,6 @@ surrogate maps (brainsmash Sampled) that preserve the map's spatial structure wh
 randomizing long-range organization, correlate each against every MRI contrast, and read off
 a two-sided empirical p-value. BH-FDR (alpha=0.05) is applied in two scopes: across all
 gene x contrast tests, and within each contrast.
-
-Paper MRI-only result: naive within-contrast FDR flags 2,211/3,000 gene x contrast
-pairs; the corrected null collapses this to 0 (all-tests) / 143 (within-contrast).
-Surviving signal is confined to three structured contrasts (A0, DWI, T2), and the
-maximum MRI |r| across the 500-gene panel is 0.161.
 """
 import numpy as np
 import pandas as pd
@@ -19,7 +14,7 @@ from sklearn.neighbors import NearestNeighbors
 from statsmodels.stats.multitest import multipletests
 import config as C
 
-DEFAULT_KNN, DEFAULT_NS, DEFAULT_PV = C.SMASH_KNN, 500, 70        # sampled-variant BrainSMASH params
+DEFAULT_KNN, DEFAULT_NS, DEFAULT_PV = C.SMASH_KNN, C.SMASH_NS, C.SMASH_PV   # sampled-variant BrainSMASH params
 
 
 # --------------------------------------------------------------------------- correlation
@@ -49,16 +44,98 @@ def build_knn_cache(coords_mm, knn=DEFAULT_KNN):
 
 
 # --------------------------------------------------------------------------- per-gene null
+def cached_sampled_class():
+    """brainsmash Sampled whose two per-surrogate hot spots reuse memory, with identical results.
+
+    smooth_map (5 calls per surrogate): the distance-kernel weights and their row sums depend
+    only on D and k, never on the map, so they are computed once per k; the k-nearest-neighbour
+    gather of a permuted map is taken once at the largest k (each smaller k is a prefix of it);
+    products go into preallocated buffers. smooth_variogram (5 calls per surrogate) evaluates
+    the same expressions into preallocated buffers instead of ~1 GB of fresh temporaries.
+
+    Every element is computed by the same ufunc in the same dtype, every array an ufunc or
+    reduction sees is C-contiguous like the original temporaries, and inputs with NaNs or
+    masks fall back to brainsmash, so surrogates are bitwise identical to brainsmash 0.11.0
+    (test_brainsmash_corr checks this). Without the fresh allocations a surrogate no longer
+    page-faults gigabytes of memory, which is what made the original slow on a busy node."""
+    from brainsmash.mapgen.sampled import Sampled
+
+    class CachedSampled(Sampled):
+        def smooth_map(self, x, k):
+            kmax = max(int(d * self._knn) for d in self._deltas)
+            if np.ma.isMaskedArray(x) or k > kmax:
+                return super().smooth_map(x, k)
+            st = self.__dict__.setdefault("_smooth_state", {"kernels": {}, "prod": {}})
+            if k not in st["kernels"]:
+                w = self._kernel(self._D[:, :k])
+                st["kernels"][k] = (w, w.sum(axis=1))
+                st["prod"][k] = np.empty(w.shape, dtype=np.result_type(w, x))
+            weights, wsum = st["kernels"][k]
+            # The state holds a reference to x, so a later map can never reuse its id.
+            if st.get("src") is not x:
+                if "idx" not in st:  # contiguous intp once: take() would otherwise convert per call
+                    st["idx"] = np.ascontiguousarray(self._index[:, :kmax], dtype=np.intp)
+                if st.get("gather") is None or st["gather"].dtype != x.dtype:
+                    st["gather"] = np.empty(st["idx"].shape, dtype=x.dtype)
+                # mode="clip" writes straight into out (mode="raise" buffers through a
+                # temporary); all indices are valid neighbour ids, so the values are identical.
+                np.take(x, st["idx"], out=st["gather"], mode="clip")
+                st["src"] = x
+            prod = st["prod"][k]
+            np.multiply(weights, st["gather"][:, :k], out=prod)
+            return prod.sum(axis=1) / wsum
+
+        def smooth_variogram(self, u, v, return_h=False):
+            if len(u) != len(v):
+                raise ValueError("u and v must have same number of elements")
+            if (np.ma.isMaskedArray(u) or np.ma.isMaskedArray(v)
+                    or np.isnan(u).any() or np.isnan(v).any()):
+                return super().smooth_variogram(u, v, return_h=return_h)
+            h = self._h[:, None]
+            nh, n = len(self._h), len(u)
+            # dtypes of the reference expressions, probed on one element
+            p_du = np.abs(u[:1] - h)
+            p_t = 2.68 * p_du / self._b
+            p_w = np.exp(-np.square(p_t) / 2)
+            p_wv = p_w * v[None, :1]
+            if p_w.dtype != p_t.dtype:
+                return super().smooth_variogram(u, v, return_h=return_h)
+            st = self.__dict__.setdefault("_variogram_state", {})
+            dts = (p_du.dtype, p_t.dtype, p_wv.dtype)
+            if st.get("dtypes") != dts or st["du"].size < nh * n:
+                cap = int(nh * n * 1.25)                  # grows only until the largest n is seen
+                st.update(dtypes=dts, du=np.empty(cap, dts[0]), w=np.empty(cap, dts[1]),
+                          wv=np.empty(cap, dts[2]))
+            du = st["du"][:nh * n].reshape(nh, n)        # C-contiguous views of flat buffers
+            w = st["w"][:nh * n].reshape(nh, n)
+            wv = st["wv"][:nh * n].reshape(nh, n)
+            np.subtract(u, h, out=du)
+            np.abs(du, out=du)                           # du = |u - h|
+            np.multiply(2.68, du, out=w)
+            np.divide(w, self._b, out=w)                 # 2.68 * du / b
+            np.square(w, out=w)
+            np.negative(w, out=w)
+            np.divide(w, 2, out=w)
+            np.exp(w, out=w)                             # w = exp(-(2.68 du / b)^2 / 2)
+            np.multiply(w, v[None, :], out=wv)
+            # no NaNs in w or wv here, so nansum == sum over the same C-contiguous values
+            output = wv.sum(axis=1) / w.sum(axis=1)
+            if not return_h:
+                return output
+            return output, self._h
+
+    return CachedSampled
+
+
 def generate_null_for_gene(expr_vec, contrast_vecs, distances, indices,
                            n_surrogates=C.SMASH_N_SURROGATES, seed=C.SMASH_SEED,
                            knn=DEFAULT_KNN, ns=DEFAULT_NS, pv=DEFAULT_PV):
     """1000 variogram-matched surrogates for one gene, correlated against every contrast.
     Per-gene seed should be `base_seed + gene_index` so gene subsets reproduce the full run."""
-    from brainsmash.mapgen.sampled import Sampled
     expr_vec = np.asarray(expr_vec, dtype=np.float64).ravel()
     eff_knn = min(knn, distances.shape[1])
-    gen = Sampled(x=expr_vec, D=distances, index=indices,
-                  ns=min(ns, eff_knn), knn=eff_knn, pv=pv, seed=seed)
+    gen = cached_sampled_class()(x=expr_vec, D=distances, index=indices,
+                                 ns=min(ns, eff_knn), knn=eff_knn, pv=pv, seed=seed)
     surrogates = gen(n=n_surrogates)                                # (n_surrogates, n_bins)
     null_r = {k: v.astype(np.float32) for k, v in pearson_against_contrasts(surrogates, contrast_vecs).items()}
     r_obs = {k: float(v[0]) for k, v in pearson_against_contrasts(expr_vec[None, :], contrast_vecs).items()}

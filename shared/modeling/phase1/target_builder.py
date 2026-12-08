@@ -25,10 +25,10 @@ class SufficientStatistics:
     `sum_total_raw` is ~60k (verified 2026-05-22), well under the float32
     integer-exact threshold (2^24 = 16.7M), so float32 is precision-safe.
     """
-    n_total: np.ndarray         # (256, 182, 360) float32 cell counts
-    n_expr: np.ndarray          # (n_genes, 256, 182, 360) float32 expressing-cell counts
-    sum_raw_expr: np.ndarray    # (n_genes, 256, 182, 360) float32 raw-count sums for pilot genes
-    sum_total_raw: np.ndarray   # (256, 182, 360) float32 raw-count sums across all genes
+    n_total: np.ndarray         # (228, 160, 264) float32 cell counts
+    n_expr: np.ndarray          # (n_genes, 228, 160, 264) float32 expressing-cell counts
+    sum_raw_expr: np.ndarray    # (n_genes, 228, 160, 264) float32 raw-count sums for target genes
+    sum_total_raw: np.ndarray   # (228, 160, 264) float32 raw-count sums across all genes
     gene_names: list[str]
 
     @property
@@ -63,41 +63,6 @@ class SufficientStatistics:
             gene_names=self.gene_names,
         )
 
-    def save(self, path: Path) -> None:
-        """Save to an .npz file."""
-        path.parent.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(
-            path,
-            n_total=self.n_total,
-            n_expr=self.n_expr,
-            sum_raw_expr=self.sum_raw_expr,
-            sum_total_raw=self.sum_total_raw,
-            gene_names=np.array(self.gene_names),
-        )
-
-    @classmethod
-    def load(cls, path: Path) -> SufficientStatistics:
-        """Load from an .npz file."""
-        d = np.load(path)
-        return cls(
-            n_total=d["n_total"],
-            n_expr=d["n_expr"],
-            sum_raw_expr=d["sum_raw_expr"],
-            sum_total_raw=d["sum_total_raw"],
-            gene_names=list(d["gene_names"]),
-        )
-
-
-def _empty_stats(gene_names: list[str], shape: tuple[int, int, int] = SHAPE_50UM) -> SufficientStatistics:
-    n_genes = len(gene_names)
-    return SufficientStatistics(
-        n_total=np.zeros(shape, dtype=np.float32),
-        n_expr=np.zeros((n_genes, *shape), dtype=np.float32),
-        sum_raw_expr=np.zeros((n_genes, *shape), dtype=np.float32),
-        sum_total_raw=np.zeros(shape, dtype=np.float32),
-        gene_names=list(gene_names),
-    )
-
 
 # ---------------------------------------------------------------------------
 # Gene column identification
@@ -109,17 +74,17 @@ def identify_pilot_gene_columns(
 ) -> tuple[np.ndarray, list[str]]:
     """Map gene names to h5ad sparse column indices.
 
-    Defaults to TARGET_GENES (the 20-gene set used by the report). Pass an
-    explicit list to override (e.g. PILOT_GENES for the original 8-gene pilot).
+    Defaults to the 20-gene panel (config.load_target_genes()). Pass an
+    explicit list to override (e.g. all 500 non-Blank genes).
 
     Returns
     -------
     col_indices : int array of matched column positions
     found_names : list of gene names in the order they were found
     """
-    from modeling.shared.config import TARGET_GENES
+    from modeling.shared.config import load_target_genes
     if gene_names is None:
-        gene_names = TARGET_GENES
+        gene_names = load_target_genes()
 
     with h5py.File(h5ad_path, "r") as handle:
         all_symbols = handle["var"]["gene_symbol"].asstr()[:]
@@ -144,12 +109,13 @@ def build_h5ad_row_to_voxel_map(
     coords_df: pd.DataFrame,
     flat_indices: np.ndarray,
     in_brain: np.ndarray,
+    ijk: np.ndarray,
     verbose: bool = True,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Map each h5ad row to its flat voxel index and ijk coordinates.
 
     Cells that fail at either stage (h5ad cell_label not in the coords CSV, or
-    in-CSV but their literal annotation voxel is 0) get -1 / (-1,-1,-1) and are
+    in-CSV but their voxel is outside the brain) get -1 / (-1,-1,-1) and are
     dropped from downstream accumulation. Counts at each stage are printed when
     `verbose` is True so the attrition is not silent — pass verbose=False from
     tests or batch callers that want a clean log.
@@ -158,8 +124,8 @@ def build_h5ad_row_to_voxel_map(
     ----------
     h5ad_path : path to h5ad file
     coords_df : DataFrame with cell_label column (from load_ccf_coordinates)
-    flat_indices : (N_coords,) flat voxel indices (-1 if outside brain)
-    in_brain : (N_coords,) bool mask
+    flat_indices, ijk, in_brain : per coords_df row, from
+        `modeling.shared.data_io.build_bin_assignments` (the one cell -> voxel mapping)
     verbose : print one-line attrition summary when drops occur (default True)
 
     Returns
@@ -184,12 +150,8 @@ def build_h5ad_row_to_voxel_map(
     row_flat_idx = np.full(n_obs, -1, dtype=np.int64)
     row_flat_idx[valid] = flat_indices[positions[valid]]
 
-    from modeling.shared.data_io import ccf_to_voxel
-    coords_zyx = coords_df[["z_ccf", "y_ccf", "x_ccf"]].to_numpy(dtype=np.float32)
-    all_ijk = ccf_to_voxel(coords_zyx)
-
     row_ijk = np.full((n_obs, 3), -1, dtype=np.int32)
-    row_ijk[valid] = all_ijk[positions[valid]]
+    row_ijk[valid] = ijk[positions[valid]]
 
     if verbose and int(valid.sum()) < n_obs:
         n_matched = int(matched.sum())

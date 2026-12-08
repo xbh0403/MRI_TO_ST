@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import json
-from dataclasses import dataclass, field
-from pathlib import Path
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -96,32 +94,92 @@ def build_blocked_folds(
 
 
 # ---------------------------------------------------------------------------
-# Serialization
+# Stored folds as an AP-block hold-out split (opt-in SPLIT=apblock evaluation)
 # ---------------------------------------------------------------------------
 
-def save_fold_definitions(folds: list[FoldDefinition], path: Path) -> None:
-    """Save fold definitions to a JSON file."""
-    data = []
+def check_ap_block_folds(folds: list[FoldDefinition]) -> None:
+    """Raise unless ``folds`` form a valid AP-block hold-out split.
+
+    Within each fold train/test/buffer are pairwise disjoint and non-empty (train, test);
+    across folds the test slabs are pairwise disjoint and every fold's train set excludes
+    its own test slab and buffer (so each held-out slice is tested exactly once).
+    """
+    if not folds:
+        raise ValueError("no AP-block folds")
+    seen_test: set[int] = set()
     for f in folds:
-        data.append({
-            "fold_id": f.fold_id,
-            "train_k": sorted(f.train_k_set),
-            "test_k": sorted(f.test_k_set),
-            "buffer_k": sorted(f.buffer_k_set),
-        })
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2))
+        tr, te, bu = set(f.train_k_set), set(f.test_k_set), set(f.buffer_k_set)
+        if not tr or not te:
+            raise ValueError(f"fold {f.fold_id}: empty train or test slab")
+        if tr & te or tr & bu or te & bu:
+            raise ValueError(f"fold {f.fold_id}: train/test/buffer slices overlap")
+        if seen_test & te:
+            raise ValueError(f"fold {f.fold_id}: test slab overlaps another fold's test slab")
+        seen_test |= te
+        if sorted(te) != list(range(min(te), max(te) + 1)):
+            raise ValueError(f"fold {f.fold_id}: test slab is not contiguous")
 
 
-def load_fold_definitions(path: Path) -> list[FoldDefinition]:
-    """Load fold definitions from a JSON file."""
-    data = json.loads(path.read_text())
-    return [
-        FoldDefinition(
-            fold_id=d["fold_id"],
-            train_k_set=set(d["train_k"]),
-            test_k_set=set(d["test_k"]),
-            buffer_k_set=set(d["buffer_k"]),
-        )
-        for d in data
-    ]
+def read_ap_block_folds(store_path) -> list[FoldDefinition]:
+    """Read ``folds/fold{i}/{train_k,test_k,buffer_k}`` from a target store, sorted by
+    fold id and validated with :func:`check_ap_block_folds`. One reader for the U-Net
+    fold builder and the AP-block baselines, so both use the same slices."""
+    import h5py
+
+    folds: list[FoldDefinition] = []
+    with h5py.File(store_path, "r") as handle:
+        grp = handle["folds"]
+        for key in grp.keys():
+            fg = grp[key]
+            folds.append(FoldDefinition(
+                fold_id=int(fg.attrs["fold_id"]),
+                train_k_set=set(int(v) for v in fg["train_k"][...]),
+                test_k_set=set(int(v) for v in fg["test_k"][...]),
+                buffer_k_set=set(int(v) for v in fg["buffer_k"][...]),
+            ))
+    folds.sort(key=lambda f: f.fold_id)
+    if [f.fold_id for f in folds] != list(range(len(folds))):
+        raise ValueError(f"{store_path}: fold ids {[f.fold_id for f in folds]} are not 0..n-1")
+    check_ap_block_folds(folds)
+    return folds
+
+
+# ---------------------------------------------------------------------------
+# Middle-held-out sub-block split (opt-in SPLIT=apmid evaluation)
+# ---------------------------------------------------------------------------
+
+def middle_holdout_fold(
+    blocks: list[set[int]] | list[list[int]],
+    n_parts: int = 3,
+    buffer_voxels: int = BUFFER_VOXELS,
+) -> FoldDefinition:
+    """One fold from contiguous AP blocks: each block is cut into ``n_parts`` contiguous parts
+    (np.array_split, so earlier parts take the extra slice) and its MIDDLE part is held out for
+    testing. ``buffer_voxels`` slices on each side of every test part are excluded; every other
+    slice of the blocks trains. Requires an odd ``n_parts`` and leaves >= 1 training slice on
+    each side of every test part (raises otherwise, e.g. if the buffer is too wide)."""
+    if n_parts < 3 or n_parts % 2 == 0:
+        raise ValueError(f"n_parts must be odd and >= 3, got {n_parts}")
+    covered: set[int] = set()
+    test_k: set[int] = set()
+    for blk in blocks:
+        ks = sorted(int(k) for k in blk)
+        if ks != list(range(ks[0], ks[-1] + 1)):
+            raise ValueError("blocks must be contiguous")
+        if covered & set(ks):
+            raise ValueError("blocks overlap")
+        covered |= set(ks)
+        parts = np.array_split(np.asarray(ks), n_parts)
+        mid = parts[n_parts // 2]
+        if mid.size == 0:
+            raise ValueError(f"block {ks[0]}..{ks[-1]} too short for {n_parts} parts")
+        lo_train = int(mid[0]) - buffer_voxels - ks[0]          # training slices left of buffer
+        hi_train = ks[-1] - (int(mid[-1]) + buffer_voxels)
+        if lo_train < 1 or hi_train < 1:
+            raise ValueError(f"block {ks[0]}..{ks[-1]}: buffer {buffer_voxels} leaves no training "
+                             "slices beside the middle part; use more slices or a smaller buffer")
+        test_k |= set(int(k) for k in mid)
+    buffer_k = {k for t in test_k for k in range(t - buffer_voxels, t + buffer_voxels + 1)
+                if k in covered and k not in test_k}
+    return FoldDefinition(fold_id=0, train_k_set=covered - test_k - buffer_k,
+                          test_k_set=test_k, buffer_k_set=buffer_k)

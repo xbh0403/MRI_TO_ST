@@ -101,7 +101,7 @@ def smooth_all_targets(
         validity behavior and is NOT gated by `valid_masks`.
 
       valid_masks[g]
-        True where smoothed cell support >= `support_threshold` (default 3.0).
+        True where smoothed cell support >= `support_threshold` (default 1.0).
         Identical for every gene because support is always `n_total`.
 
       smoothed_support

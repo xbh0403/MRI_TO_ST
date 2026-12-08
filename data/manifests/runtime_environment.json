@@ -1,18 +1,32 @@
 {
   "schema_version": 1,
-  "captured_utc": "2026-07-19",
-  "purpose": "Environment in which the frozen reconstruction, result gates, baseline rerun, and repository tests were validated.",
-  "python": "3.11.15",
-  "platform": "Linux 5.14.0 x86_64; glibc 2.34",
-  "pytorch": "2.12.0+cu126",
-  "cuda_build": "12.6",
-  "cudnn_version": 91002,
-  "gpu": {
-    "count": 4,
-    "model": "NVIDIA A100-PCIE-40GB",
-    "memory_bytes_each": 42405855232,
-    "compute_capability": "8.0"
-  },
+  "status": "FROZEN",
+  "captured_utc": "2026-10-03T01:02:14.816389+00:00",
+  "purpose": "Environment in which the CCFv3-grid rerun with smoothed-support threshold >= 1 (training, evaluation), result gates and repository tests were run. Training values are copied from the runtime block of every model-run metadata.json (identical across all 10 pilot20/full500 members).",
+  "python": "3.11.15 | packaged by conda-forge | (main, Aug 11 2026, 10:26:29) [GCC 14.4.0]",
+  "platform": "Linux-5.15.0-176-generic-x86_64-with-glibc2.35",
+  "pytorch": "2.11.0+cu128",
+  "cuda_build": "12.8",
+  "cudnn_version": 91900,
+  "gpu": "NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition",
   "direct_python_dependencies": "requirements.txt",
-  "lock_status": "Direct dependencies are pinned. AUTHOR ACTION: add a transitive lock or immutable container digest for the public archive."
+  "lock_status": "Direct dependencies are pinned. AUTHOR ACTION: add a transitive lock or immutable container digest for the public archive.",
+  "numpy": "2.3.5",
+  "gpu_driver": "570.211.01",
+  "training_device": "cuda",
+  "verification_environment": {
+    "scipy": "1.15.3",
+    "pandas": "2.3.3",
+    "h5py": "3.16.0",
+    "interpreter": "/data/banghua/envs/mri2st-reg/bin/python",
+    "env_var": "NUMPY_MADVISE_HUGEPAGE=0"
+  },
+  "training_code_commits": {
+    "pilot20": [
+      "bbc99196765d765eeede957368fdec7b4d41094c"
+    ],
+    "full500": [
+      "bbc99196765d765eeede957368fdec7b4d41094c"
+    ]
+  }
 }

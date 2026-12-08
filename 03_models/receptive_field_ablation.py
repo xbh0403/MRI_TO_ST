@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """Train one receptive-field ablation member for both hemisphere folds.
 
+Opt-in SPLIT=aphemi (combined hemisphere x AP split, folds LH/RH; see data._hemi_ap): the same
+training/inference, one process per (field, seed, fold) via --folds, per-fold outputs
+(results_fold{fid}.csv, metadata_fold{fid}.json recording the split), and --center-out-root also
+writes the centre-output evaluation (evaluate_receptive_field_centers.infer_centers) of the same
+checkpoint without rebuilding the fold.
+
 Every condition augments full slices, then trains on randomly sampled even
 crops with dense masked loss and GroupNorm confined to the crop. Fields
 44/84/124 use uniform convolution dilations 1/2/3.
@@ -19,7 +25,7 @@ from tqdm.auto import tqdm
 
 import config as C
 from augment import SliceDataset, batch_augment, lr_flip_dim
-from data import prepare_fold
+from data import prepare_fold, prepare_split_fold
 from evaluate import compute_metrics
 from model import UNet2D
 from train import masked_mse_weighted, per_gene_weights, set_seed
@@ -213,7 +219,15 @@ def main():
     parser.add_argument("--progress-position", type=int, default=0)
     parser.add_argument("--out-root", type=Path,
                         default=C.ROOT / "data/artifacts/ablations/receptive_field_groupnorm_densecrop_eval")
+    parser.add_argument("--folds", nargs="+", default=None,
+                        help="SPLIT=aphemi only: fold ids to train in this process (default LH RH)")
+    parser.add_argument("--center-out-root", type=Path, default=None,
+                        help="SPLIT=aphemi only: also write the centre-output evaluation here")
     args = parser.parse_args(); set_seed(args.seed)
+    if C.SPLIT == "aphemi":
+        return main_aphemi(args)
+    if args.folds or args.center_out_root:
+        raise SystemExit("--folds/--center-out-root are only supported with SPLIT=aphemi")
     mode, dilation = FIELDS[args.field]
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     out = args.out_root / f"rf{args.field}" / f"seed{args.seed}"
@@ -244,6 +258,62 @@ def main():
                 "augmentation": C.AUG,
                 "seed": args.seed, "folds": fold_meta}
     (out / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
+
+
+def main_aphemi(args):
+    """SPLIT=aphemi: per-fold training (reseeded per fold), dense-tiling and centre evaluation."""
+    from data import split_fold_definitions
+    from evaluate_receptive_field_centers import infer_centers
+    mode, dilation = FIELDS[args.field]
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    defs = split_fold_definitions()
+    folds = args.folds or list(C.SPLIT_FOLD_IDS)
+    if any(f not in defs for f in folds):
+        raise SystemExit(f"--folds must be a subset of {sorted(defs)}")
+    out = args.out_root / f"rf{args.field}" / f"seed{args.seed}"
+    out.mkdir(parents=True, exist_ok=True)
+    for fid in folds:
+        set_seed(args.seed)
+        fd = defs[fid]
+        print(f"[rf={args.field} seed={args.seed}] {fid} (aphemi)", flush=True)
+        fold = prepare_split_fold(fid, C.VIEW, C.CONTEXT)
+        model, info = fit_masked(fold, args.field, dilation, device, args.progress_position)
+        payload, rows = infer_masked(model, fold, args.field, device)
+        torch.save(model.state_dict(), out / f"best_model_fold{fid}.pt")
+        np.savez_compressed(out / f"preds_fold{fid}.npz", **payload)
+        with (out / f"results_fold{fid}.csv").open("w", newline="") as handle:
+            writer = csv.writer(handle); writer.writerow(["fold", "gene", "n_test", "r", "R2"])
+            writer.writerows((fid, *row) for row in rows)
+        split = {"scheme": C.SPLIT, "fold_id": fid,
+                 "train_hemisphere": {"LH": "left", "RH": "right"}[fid],
+                 "train_k": sorted(fd.train_k_set), "test_k": sorted(fd.test_k_set),
+                 "buffer_k": sorted(fd.buffer_k_set), "hemisphere_buffer": C.HEMI_BUFFER}
+        meta = {"schema_version": 1, "experiment": "receptive_field_ablation",
+                "field_voxels": args.field, "mode": mode, "dilation": dilation,
+                "normalization": "group-within-crop", "context_slices": 2 * C.CONTEXT + 1,
+                "crop_width": crop_width(args.field),
+                "loss_scope": "all valid target voxels in every sampled crop",
+                "test_inference": "non-overlapping dense crop tiling",
+                "augmentation": C.AUG, "seed": args.seed, "split": split,
+                "panel": C.PANEL, "genes": list(C.GENES),
+                "optimization": {"epochs": C.EPOCHS, "patience": C.PATIENCE, "batch_size": C.BATCH},
+                "folds": {fid: info}}
+        if args.center_out_root is not None:
+            cout = args.center_out_root / f"rf{args.field}" / f"seed{args.seed}"
+            cout.mkdir(parents=True, exist_ok=True)
+            cpayload, crows = infer_centers(model, fold, args.field, device,
+                                            f"rf{args.field} s{args.seed} {fid} centers")
+            np.savez_compressed(cout / f"preds_fold{fid}.npz", **cpayload)
+            with (cout / f"results_fold{fid}.csv").open("w", newline="") as handle:
+                writer = csv.writer(handle); writer.writerow(["fold", "gene", "n_test", "r", "R2"])
+                writer.writerows((fid, *row) for row in crows)
+            cmeta = {**meta, "experiment": "receptive_field_center_evaluation",
+                     "evaluation": "one centered crop per valid target coordinate; center output only",
+                     "center_index": crop_width(args.field) // 2,
+                     "checkpoint_directory": str(out.resolve())}
+            (cout / f"metadata_fold{fid}.json").write_text(json.dumps(cmeta, indent=2) + "\n")
+        (out / f"metadata_fold{fid}.json").write_text(json.dumps(meta, indent=2) + "\n")
+        del fold, model
 
 
 if __name__ == "__main__":

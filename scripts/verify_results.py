@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
-"""Fail if compact source-data no longer reproduce manuscript numbers."""
+"""Fail if compact source-data no longer reproduce the frozen expected numbers.
+
+Expected values are frozen in expected_results.json (status FROZEN) from the CCFv3-grid rerun.
+If the status is not FROZEN or the source data have not been generated (`make source-data`),
+report PENDING and exit 0. The single-gene and receptive-field ablation checks read the run
+tables under data/artifacts/ablations and are reported as SKIPPED when those are not staged.
+"""
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import sys
@@ -11,14 +18,23 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "04_figures" / "paper_figures" / "source_data"
+sys.path.insert(0, str(ROOT / "shared"))
+from modeling.shared.config import load_target_genes  # noqa: E402
+
+SRC = ROOT / "04_figures" / "source_data"
 EXPECTED = json.loads((ROOT / "expected_results.json").read_text())
 RESULT_MANIFEST = ROOT / "data/manifests/result_sources.json"
 TRAINING_PROTOCOL = ROOT / "data/manifests/training_protocol.json"
 RUNTIME_ENVIRONMENT = ROOT / "data/manifests/runtime_environment.json"
+SOURCE_FILES = [
+    "selected_panel_fold_metrics.csv", "full500_per_gene_metrics.csv", "per_gene_metrics.csv",
+    "baselines.csv", "seed_means.csv", "brainsmash_counts.csv", "brainsmash_absr.csv",
+    "brainsmash_triple_genes.txt", "panel_selection_leakfree_summary.csv",
+    "panel_selection_random_subset_summary.csv",
+]
 TOL = float(EXPECTED["metric_tolerance"])
 FAILURES = []
-PILOT_GENES = EXPECTED["pilot20_gene_order"]
+PILOT_GENES = load_target_genes()
 
 
 def close(label, observed, expected, tolerance=TOL):
@@ -68,10 +84,8 @@ def verify_protocol():
         item = protocol.get("panels", {}).get(panel, {})
         if item.get("output_genes") != n_genes or item.get("seeds") != list(range(5)):
             FAILURES.append(f"training protocol {panel}")
-    if (runtime.get("python") != "3.11.15" or
-            runtime.get("pytorch") != "2.12.0+cu126" or
-            runtime.get("cuda_build") != "12.6" or runtime.get("cudnn_version") != 91002):
-        FAILURES.append("runtime environment versions")
+    if any(runtime.get(k) is None for k in ("python", "pytorch", "cuda_build", "cudnn_version")):
+        FAILURES.append("runtime environment capture incomplete")
 
 
 def panel(path, key, expected_genes):
@@ -86,9 +100,9 @@ def panel(path, key, expected_genes):
     if not np.isfinite(d[metric_cols].to_numpy()).all():
         FAILURES.append(f"{key}.nonfinite")
     exact(f"{key}.l2r_voxels", d["l2r_n"].nunique(), 1)
-    exact(f"{key}.l2r_n", d["l2r_n"].iloc[0], 103_694)
+    exact(f"{key}.l2r_n", d["l2r_n"].iloc[0], EXPECTED["heldout_voxels"]["L2R"])
     exact(f"{key}.r2l_voxels", d["r2l_n"].nunique(), 1)
-    exact(f"{key}.r2l_n", d["r2l_n"].iloc[0], 131_621)
+    exact(f"{key}.r2l_n", d["r2l_n"].iloc[0], EXPECTED["heldout_voxels"]["R2L"])
     if not np.allclose(d["fold_mean_r"], (d["l2r_r"] + d["r2l_r"]) / 2, atol=1e-12):
         FAILURES.append(f"{key}.fold_mean_r_formula")
     if not np.allclose(d["fold_mean_r2"], (d["l2r_r2"] + d["r2l_r2"]) / 2, atol=1e-12):
@@ -109,32 +123,7 @@ def panel(path, key, expected_genes):
     return d
 
 
-def main():
-    verify_source_hashes()
-    verify_protocol()
-    pilot = panel(SRC / "selected_panel_fold_metrics.csv", "pilot20", PILOT_GENES)
-    fold_expected = EXPECTED["pilot20_folds"]
-    for fold, r_col, r2_col in (
-        ("L2R", "l2r_r", "l2r_r2"),
-        ("R2L", "r2l_r", "r2l_r2"),
-    ):
-        expected = fold_expected[fold]
-        close(f"pilot20.{fold}.mean_r", pilot[r_col].mean(), expected["mean_r"])
-        close(f"pilot20.{fold}.mean_R2", pilot[r2_col].mean(), expected["mean_R2"])
-        exact(f"pilot20.{fold}.R2_positive", (pilot[r2_col] > 0).sum(),
-              expected["R2_positive"])
-    igfbp6 = pilot.loc[pilot["gene"] == "Igfbp6", "r2l_r2"]
-    if len(igfbp6) != 1:
-        FAILURES.append("pilot20.R2L.Igfbp6.row")
-    else:
-        close("pilot20.R2L.Igfbp6_R2", igfbp6.iloc[0],
-              fold_expected["R2L"]["Igfbp6_R2"])
-
-    calibration = pd.read_csv(SRC / "per_gene_metrics.csv")
-    calibration_required = {"gene", "r", "R2_raw", "R2_cal", "r2_ceiling"}
-    if (calibration_required - set(calibration) or calibration["gene"].duplicated().any()
-            or set(calibration["gene"]) != set(PILOT_GENES)):
-        FAILURES.append("calibration.schema")
+def verify_calibration(calibration, pilot):
     cal = calibration.set_index("gene").loc[PILOT_GENES]
     pilot_by_gene = pilot.set_index("gene").loc[PILOT_GENES]
     if (not np.allclose(cal["r"], pilot_by_gene["fold_mean_r"], atol=1e-6)
@@ -154,6 +143,134 @@ def main():
           expected["R2_raw_positive"])
     exact("calibration.R2_calibrated_positive", (cal["R2_cal"] > 0).sum(),
           expected["R2_calibrated_positive"])
+
+
+def verify_panel_selection():
+    """Leakage-free panel re-selection per fold and the random-subset null."""
+    e = EXPECTED["panel_selection"]
+    lf = pd.read_csv(SRC / "panel_selection_leakfree_summary.csv").set_index("fold")
+    for fold, expected in e["leakfree"].items():
+        if fold not in lf.index or lf.loc[fold, "status"] != "complete":
+            FAILURES.append(f"panel_selection.{fold}.status")
+            continue
+        exact(f"panel_selection.{fold}.n_overlap_locked", lf.loc[fold, "n_overlap_locked"],
+              expected["n_overlap_locked"])
+        for field in ("leakfree_mean_r", "leakfree_mean_R2", "locked_mean_r", "locked_mean_R2",
+                      "control_mean_r", "control_mean_R2"):
+            close(f"panel_selection.{fold}.{field}", lf.loc[fold, field], expected[field])
+    close("panel_selection.leakfree_fold_average_r", lf["leakfree_mean_r"].mean(),
+          e["leakfree_fold_average_r"])
+    close("panel_selection.locked_fold_average_r", lf["locked_mean_r"].mean(),
+          e["locked_fold_average_r"])
+    rs = pd.read_csv(SRC / "panel_selection_random_subset_summary.csv")
+    rs = rs[rs["primary"] == 1].set_index(["panel", "metric"])
+    for key, expected in e["random_subset"].items():
+        panel_name, metric = key.split(".")
+        if (panel_name, metric) not in rs.index:
+            FAILURES.append(f"panel_selection.random_subset.{key} missing")
+            continue
+        row = rs.loc[(panel_name, metric)]
+        exact(f"panel_selection.random_subset.{key}.null_n", row["null_n"], expected["null_n"])
+        for field in ("panel_mean_in_500", "null_mean", "percentile"):
+            close(f"panel_selection.random_subset.{key}.{field}", row[field], expected[field])
+
+
+def verify_single_gene(pilot, seeds):
+    """Single-gene models (seed 0 only) vs the seed-0 members of the joint models."""
+    e = EXPECTED["single_gene"]
+    path = ROOT / e["source"]
+    if not path.is_file():
+        print(f"single_gene: SKIPPED ({e['source']} not staged)")
+        return
+    sg = pd.read_csv(path)
+    if len(sg) != 500 or sg["gene"].duplicated().any() or not (sg["members"] == 1).all():
+        FAILURES.append("single_gene.schema")
+        return
+    sgp = sg[sg["gene"].isin(PILOT_GENES)]
+    exact("single_gene.panel_genes", len(sgp), e["panel20"]["n"])
+    r, r2 = sg["fold_mean_r"], sg["fold_mean_R2"]
+    exact("single_gene.n", len(sg), e["all500"]["n"])
+    close("single_gene.all500.mean_r", r.mean(), e["all500"]["mean_r"])
+    close("single_gene.all500.median_r", r.median(), e["all500"]["median_r"])
+    close("single_gene.all500.mean_R2", r2.mean(), e["all500"]["mean_R2"])
+    exact("single_gene.all500.r_positive", (r > 0).sum(), e["all500"]["r_positive"])
+    exact("single_gene.all500.R2_positive", (r2 > 0).sum(), e["all500"]["R2_positive"])
+    close("single_gene.all500_full500_seed0.mean_r", sg["multitask_fold_mean_r"].mean(),
+          e["all500_full500_seed0"]["mean_r"])
+    close("single_gene.all500_full500_seed0.mean_R2", sg["multitask_fold_mean_R2"].mean(),
+          e["all500_full500_seed0"]["mean_R2"])
+    close("single_gene.panel20.mean_r", sgp["fold_mean_r"].mean(), e["panel20"]["mean_r"])
+    close("single_gene.panel20.mean_R2", sgp["fold_mean_R2"].mean(), e["panel20"]["mean_R2"])
+    close("single_gene.panel20_full500_seed0.mean_r", sgp["multitask_fold_mean_r"].mean(),
+          e["panel20_full500_seed0"]["mean_r"])
+    close("single_gene.panel20_full500_seed0.mean_R2", sgp["multitask_fold_mean_R2"].mean(),
+          e["panel20_full500_seed0"]["mean_R2"])
+    close("single_gene.panel20_pilot20_seed0_r", seeds.iloc[0], e["panel20_pilot20_seed0_r"])
+    exact("single_gene.genes_improved_r", (sg["delta_r_single_minus_multitask"] > 0).sum(),
+          e["genes_improved_r"])
+
+
+def verify_receptive_field():
+    """Receptive-field ablation (5-seed ensembles, centre and dense crops)."""
+    for mode, e in EXPECTED["receptive_field"].items():
+        path = ROOT / e["source"]
+        if not path.is_file():
+            print(f"receptive_field.{mode}: SKIPPED ({e['source']} not staged)")
+            continue
+        table = pd.read_csv(path)
+        if not (table["members"] == 5).all() or table["field_voxels"].duplicated().any():
+            FAILURES.append(f"receptive_field.{mode}.schema")
+            continue
+        table = table.set_index(table["field_voxels"].astype(int).astype(str))
+        if set(table.index) != set(e["by_field_voxels"]):
+            FAILURES.append(f"receptive_field.{mode}.fields")
+            continue
+        for field_voxels, expected in e["by_field_voxels"].items():
+            row = table.loc[field_voxels]
+            label = f"receptive_field.{mode}.{field_voxels}vox"
+            close(f"{label}.mean_r", row["mean_r"], expected["mean_r"])
+            close(f"{label}.mean_R2", row["mean_R2"], expected["mean_R2"])
+            exact(f"{label}.R2_positive", row["R2_positive"], expected["R2_positive"])
+
+
+def pending_reason():
+    if EXPECTED.get("status") != "FROZEN":
+        return f"expected_results.json status is {EXPECTED.get('status')!r}"
+    missing = [name for name in SOURCE_FILES if not (SRC / name).is_file()]
+    if missing:
+        return f"source data not generated yet ({', '.join(missing)}); run `make source-data`"
+    return None
+
+
+def main():
+    argparse.ArgumentParser(description=__doc__.strip().splitlines()[0]).parse_args()
+    reason = pending_reason()
+    if reason:
+        print(f"PENDING: manuscript result checks not run: {reason}.")
+        return
+    verify_source_hashes()
+    verify_protocol()
+    pilot = panel(SRC / "selected_panel_fold_metrics.csv", "pilot20", PILOT_GENES)
+    fold_expected = EXPECTED["pilot20_folds"]
+    for fold, r_col, r2_col in (
+        ("L2R", "l2r_r", "l2r_r2"),
+        ("R2L", "r2l_r", "r2l_r2"),
+    ):
+        expected = fold_expected[fold]
+        close(f"pilot20.{fold}.mean_r", pilot[r_col].mean(), expected["mean_r"])
+        close(f"pilot20.{fold}.mean_R2", pilot[r2_col].mean(), expected["mean_R2"])
+        exact(f"pilot20.{fold}.R2_positive", (pilot[r2_col] > 0).sum(),
+              expected["R2_positive"])
+
+    calibration = pd.read_csv(SRC / "per_gene_metrics.csv")
+    calibration_required = {"gene", "r", "R2_raw", "R2_cal", "r2_ceiling"}
+    if (calibration_required - set(calibration) or calibration["gene"].duplicated().any()
+            or set(calibration["gene"]) != set(PILOT_GENES)):
+        FAILURES.append("calibration.schema")
+    if not (set(PILOT_GENES) <= set(calibration["gene"]) and set(PILOT_GENES) <= set(pilot["gene"])):
+        FAILURES.append("calibration.skipped_panel_genes_missing")
+    else:
+        verify_calibration(calibration, pilot)
 
     genes500 = json.loads((ROOT / "03_models/data/genes_full500.json").read_text())
     full500 = panel(SRC / "full500_per_gene_metrics.csv", "full500", genes500)
@@ -238,13 +355,9 @@ def main():
     for contrast, expected in e["corrected_by_contrast"].items():
         exact(f"brainsmash.{contrast}", observed_counts.get(contrast, -1), expected)
 
-    sys.path.insert(0, str(ROOT / "01_exploration"))
-    import gene_selection
-    row = next(x for x in gene_selection.nested_selection_table() if x[0] == 20)
-    e = EXPECTED["selection_bias_top20"]
-    close("selection.biased", row[1], e["biased"])
-    close("selection.nested", row[2], e["nested"])
-    close("selection.inflation", row[3], e["inflation"])
+    verify_panel_selection()
+    verify_single_gene(pilot, seeds)
+    verify_receptive_field()
 
     if FAILURES:
         print("\nFAILED: " + ", ".join(FAILURES), file=sys.stderr)

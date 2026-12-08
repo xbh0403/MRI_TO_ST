@@ -52,7 +52,8 @@ def _cache_info(path, shape, dtype):
 
 def _write_metadata(store, genes, shape, y_path, v_path, meta_path):
     payload = {
-        "schema_version": 1,
+        "schema_version": 2,   # v2: native CCFv3 grid, "grid" recorded and checked by data.py
+        "grid": C.GRID_TAG,
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "panel": C.PANEL,
         "target_store": store.name,
@@ -93,6 +94,10 @@ def main():
                          + ", ".join(map(str, existing)))
 
     with h5py.File(store, "r") as h:
+        grid = h["meta"].attrs.get("grid", "")
+        grid = grid.decode() if isinstance(grid, bytes) else str(grid)
+        if grid != C.GRID_TAG:
+            raise RuntimeError(f"target store {store} is on grid {grid!r}, expected {C.GRID_TAG!r}")
         genes = _gene_names(h["meta"])
         if genes != list(C.GENES):
             raise RuntimeError("target-store gene order does not match the selected PANEL")
@@ -101,6 +106,8 @@ def main():
         if y.shape != v.shape or y.shape[0] != len(genes):
             raise RuntimeError(f"invalid target arrays: y={y.shape}, valid={v.shape}")
         g, lr, dv, ap_n = y.shape
+        if (lr, dv, ap_n) != tuple(C.SHAPE):
+            raise RuntimeError(f"target store shape {(lr, dv, ap_n)} != {C.SHAPE} ({C.GRID_TAG})")
         out_shape = (ap_n, g, lr, dv)
         if args.metadata_only:
             _cache_info(y_path, out_shape, np.float32)
