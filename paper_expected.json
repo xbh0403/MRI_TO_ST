@@ -1946,5 +1946,49 @@
  "mirrortest_n_unet_above": {
   "paper": 1,
   "source": "mirror_testset_ci.csv (BCa)"
+ },
+ "tracts_n_test_voxels": {
+  "paper": 31698,
+  "source": "fiber_tracts_ci.csv"
+ },
+ "tracts_n_structures": {
+  "paper": 58,
+  "source": "fiber_tracts_ci.csv"
+ },
+ "tracts_delta_r_WM": {
+  "paper": 0.212,
+  "source": "fiber_tracts_ci.csv (BCa)"
+ },
+ "tracts_delta_r_WM_lo": {
+  "paper": 0.144,
+  "source": "fiber_tracts_ci.csv (BCa)"
+ },
+ "tracts_delta_r_WM_hi": {
+  "paper": 0.324,
+  "source": "fiber_tracts_ci.csv (BCa)"
+ },
+ "tracts_delta_r_GM": {
+  "paper": 0.125,
+  "source": "fiber_tracts_ci.csv (BCa)"
+ },
+ "tracts_delta_r_GM_lo": {
+  "paper": 0.065,
+  "source": "fiber_tracts_ci.csv (BCa)"
+ },
+ "tracts_delta_r_GM_hi": {
+  "paper": 0.184,
+  "source": "fiber_tracts_ci.csv (BCa)"
+ },
+ "tracts_within_r_WM": {
+  "paper": 0.483,
+  "source": "fiber_tracts_ci.csv (BCa)"
+ },
+ "tracts_within_r_WM_lo": {
+  "paper": 0.419,
+  "source": "fiber_tracts_ci.csv (BCa)"
+ },
+ "tracts_within_r_WM_hi": {
+  "paper": 0.536,
+  "source": "fiber_tracts_ci.csv (BCa)"
  }
 }

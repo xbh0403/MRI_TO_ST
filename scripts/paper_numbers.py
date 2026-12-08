@@ -164,6 +164,15 @@ def compute():
     for gname in ("WM", "GM"):
         put(f"n_unet_above_region_{gname}", int((pgd[pgd.group == gname].delta_r > 0).sum()), "per_gene_delta_ci.csv")
 
+    # Fiber tracts (03_models/apblock_fiber_tracts.py): U-Net minus fine region mean on the test voxels inside
+    # the CCFv3 fiber tracts, and the correlation after demeaning per fine structure and hemisphere
+    ft = pd.read_csv(P20S / "bootstrap/fiber_tracts_ci.csv").set_index("statistic")
+    ftsrc = "fiber_tracts_ci.csv (BCa)"
+    put("tracts_n_test_voxels", int(ft.n_voxels.iloc[0]), "fiber_tracts_ci.csv")
+    put("tracts_n_structures", int(ft.n_structures.iloc[0]), "fiber_tracts_ci.csv")
+    for stat in ("delta_r_WM", "delta_r_GM", "within_r_WM"):
+        put_ci(f"tracts_{stat}", (float(ft.estimate[stat]), float(ft.bca_lo[stat]), float(ft.bca_hi[stat])), ftsrc)
+
     # Receptive field (seed-0 networks; whole slice = seed 0 of the main ensemble)
     rf = pd.read_csv(RF); rf = rf[rf.quadrant == IND]
     grp = t1.group if "group" in t1.columns else pd.read_csv(pg).query("stratum == @IND").set_index("gene").group

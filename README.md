@@ -40,6 +40,7 @@ Supplementary Tables S1-S2, figure annotations) from the artifacts and compares 
 | Model x test-region tables (Table 2, Table S1) | `paper-quadrant` | `<run>/quadrant/quadrant_table{,_per_gene}.csv` |
 | 95% BCa block-bootstrap intervals, gene groups, distance strata | `paper-bootstrap` | `<run>/bootstrap/{bootstrap_ci,per_gene_delta_ci}.csv` |
 | Table 1: U-Net minus ridge + texture and minus ridge (same bootstrap) | `paper-ridge-delta` | `pilot20_steps/bootstrap/{per_gene_delta_ci_ridge,delta_ci_ridge_summary}.csv` |
+| Fiber tracts: U-Net minus fine region mean, and within-structure correlation (Results, Discussion) | `paper-fiber-tracts` | `pilot20_steps/bootstrap/{fiber_tracts_ci,fiber_tracts_per_gene}.csv` |
 | Mirror lookup on the voxels it covers (Table S1) | `paper-mirror` | `pilot20_steps/quadrant/mirror_covered.csv`, `bootstrap/mirror_covered_ci.csv` |
 | Figure panels | `paper-fig1` .. `paper-fig5` | `04_figures/generated/{fig1,fig2_primary_test,fig3_receptive_field,fig4_all_genes_mri,fig5_gene_groups}` |
 

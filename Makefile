@@ -322,7 +322,7 @@ HASH := \#
 .PHONY: paper-train paper-train-main paper-train-epochs paper-train-500 paper-train-single-gene \
         paper-train-rf paper-baselines paper-tables paper-quadrant paper-bootstrap paper-ridge-delta paper-mirror paper-mirror-test \
         paper-single-gene-eval paper-random-subsets paper-rf-table paper-figures paper-fig1 paper-fig2 \
-        paper-fig3 paper-fig4 paper-fig5 paper-figS1 paper-table-panel paper-region-stats paper-verify paper-all
+        paper-fig3 paper-fig4 paper-fig5 paper-figS1 paper-table-panel paper-region-stats paper-fiber-tracts paper-verify paper-all
 
 # ---- training (GPU) ----------------------------------------------------------------------------------
 # Main 20-gene ensemble: five seeds x two folds, 250 epochs, patience 62 (then evaluate_apblock.py).
@@ -389,6 +389,11 @@ paper-bootstrap:
 paper-ridge-delta:
 	$(APH) RUNS_DIR=$(PP20S) $(PYTHON) apblock_bootstrap_ridge.py
 
+# U-Net vs fine region mean inside the CCFv3 fiber tracts, and the within-structure correlation (expression
+# demeaned per fine structure and hemisphere); same blocks, resamples and BCa as paper-bootstrap.
+paper-fiber-tracts:
+	$(APH) RUNS_DIR=$(PP20S) $(PYTHON) apblock_fiber_tracts.py
+
 # Mirror lookup on the voxels it covers (Table S1).
 paper-mirror:
 	$(APH) RUNS_DIR=$(PP20S) $(PYTHON) apblock_mirror_covered.py --out $(PP20S)/quadrant/mirror_covered.csv
@@ -419,7 +424,7 @@ paper-rf-table:
 	$(APH) RUNS_DIR=$(PP20S) $(PYTHON) apblock_quadrant_table.py $(RF_UNETS) \
 		--unet "Whole s0=$(PP20S)$(HASH)seeds=0" --unet "Whole ens=$(PP20S)" --out $(PAPER_OUT)/rf_quadrant_table.csv
 
-paper-tables: paper-quadrant paper-bootstrap paper-ridge-delta paper-mirror paper-mirror-test paper-single-gene-eval paper-random-subsets paper-rf-table
+paper-tables: paper-quadrant paper-bootstrap paper-ridge-delta paper-fiber-tracts paper-mirror paper-mirror-test paper-single-gene-eval paper-random-subsets paper-rf-table
 
 # ---- figure panels (composites are assembled in Illustrator) -------------------------------------------
 paper-fig1: figure1
