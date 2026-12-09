@@ -87,18 +87,6 @@
       "role": "raw-count input to prediction-target construction and gene ranking"
     },
     {
-      "id": "merfish_processed_log2_h5ad",
-      "path": "data/external/merfish/expression/C57BL6J-638850-log2-002.h5ad",
-      "kind": "external",
-      "size_bytes": 7627589574,
-      "sha256": "a3f1ec2a155ae7d7766f86f43d901e9b4ba4f4e1435f95f3843ad3a949b1b5a8",
-      "scopes": [
-        "raw"
-      ],
-      "source": "Allen Brain Cell Atlas specimen C57BL6J-638850; exact URL/release pending author confirmation",
-      "role": "processed-log2 input to the distinct BrainSMASH cell-mean endpoint"
-    },
-    {
       "id": "merfish_ccf_coordinate_join",
       "path": "data/external/merfish/coords/abc_merfish_ccf_coordinates_joined.csv.gz",
       "kind": "external",

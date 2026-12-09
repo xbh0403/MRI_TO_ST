@@ -13,7 +13,7 @@ Sources (all under data/artifacts unless noted; each is written by a `make paper
   F500S model_runs/apblock_hemi/full500_steps           joint 500-gene ensemble (quadrant/, bootstrap/)
   SG    ablations_aphemi/single_gene_full500_steps/evaluation   500 single-gene networks
   RF    paper/rf_quadrant_table_per_gene.csv            receptive-field networks (make paper-rf-table)
-  data/derived/registration/qc_registration.json, expected_results.json target_lineage (data checks)
+  data/derived/registration/qc_registration.json, expected_data.json target_lineage (data checks)
 
     python scripts/paper_numbers.py [--write-expected] [--show]
 """
@@ -223,10 +223,10 @@ def compute():
     qc = json.loads((REPO / "data/derived/registration/qc_registration.json").read_text())
     put("registration_dice", float(qc["annotation_in_p56_brain_dice"]), "qc_registration.json")
     put("registration_label_agreement", float(qc["annotation_in_p56_label_agreement"]), "qc_registration.json")
-    lin = json.loads((REPO / "verification" / "expected_results.json").read_text())["target_lineage"]
-    put("cells_in_brain", int(lin["included_cells"]), "expected_results.json target_lineage (make verify-data-all)")
-    put("sections_with_ccf", int(lin["coordinate_joined_sections"]), "expected_results.json target_lineage")
-    put("sections_acquired", int(lin["acquired_sections"]), "expected_results.json target_lineage")
+    lin = json.loads((REPO / "verification" / "expected_data.json").read_text())["target_lineage"]
+    put("cells_in_brain", int(lin["included_cells"]), "expected_data.json target_lineage (make verify-data-all)")
+    put("sections_with_ccf", int(lin["coordinate_joined_sections"]), "expected_data.json target_lineage")
+    put("sections_acquired", int(lin["acquired_sections"]), "expected_data.json target_lineage")
     return v
 
 

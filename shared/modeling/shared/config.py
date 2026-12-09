@@ -3,7 +3,7 @@
 Single source of truth for the analysis grid: every array lives on the native
 Allen CCFv3 50 um grid, shape (228, 160, 264) in (LR, DV, AP) order with
 LR index 0 = left, DV index 0 = dorsal, AP index 0 = anterior (see
-REBUILD_SPEC.md). Voxel i spans [i*0.05, (i+1)*0.05) mm.
+data/README.md). Voxel i spans [i*0.05, (i+1)*0.05) mm.
 """
 
 from __future__ import annotations

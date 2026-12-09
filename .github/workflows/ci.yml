@@ -2,8 +2,7 @@ name: reproducibility-checks
 
 # Offline checks only: no staged data, no GPU. Unit tests that need the CCFv3 atlas,
 # MERFISH, the gene ranking or registered MRI skip when those inputs are absent (the
-# 20-gene panel itself is the tracked 01_exploration/panel20.txt); result gates report
-# PENDING until verification/expected_results.json is frozen.
+# 20-gene panel itself is the tracked 01_exploration/panel20.txt).
 
 on:
   push:

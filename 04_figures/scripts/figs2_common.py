@@ -1,6 +1,6 @@
 """Shared helpers for the Figure 1 CCFv3 panels.
 
-Grid convention (REBUILD_SPEC.md): arrays are (LR, DV, AP) on the native CCFv3 50 um grid with
+Grid convention (data/README.md): arrays are (LR, DV, AP) on the native CCFv3 50 um grid with
 LR index 0 = left, DV index 0 = dorsal, AP index 0 = anterior. Every 3D panel is drawn in one
 right-handed anatomical frame: plotted x is the distance from the anterior edge (posterior-
 increasing, as in CCFv3), y increases rightward (LR) and z dorsally, so z up is dorsal up in every
