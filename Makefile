@@ -297,7 +297,7 @@ apblock-foldpanel-evaluate:
 # PATIENCE=62), primary test = the "independent" quadrant (held-out slabs of the other hemisphere).
 # Order: paper-train-* (GPU; finished members are skipped) -> paper-baselines -> paper-tables ->
 # paper-figures -> paper-verify. `make paper-verify` alone checks every number in the paper against
-# the existing artifacts (paper_expected.json). See README.md, "Reproducing the paper".
+# the existing artifacts (verification/paper_expected.json). See README.md, "Reproducing the paper".
 # Run directories are the ones the paper's results were read from; GPU targets refuse nothing that is
 # already finished, so re-running them only fills gaps. GPU_LIST maps job slots to devices.
 # =====================================================================================================

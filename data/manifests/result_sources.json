@@ -6,7 +6,7 @@
   "description": "Compact numerical sources integrity manifest.",
   "files": [
     {
-      "path": "expected_results.json",
+      "path": "verification/expected_results.json",
       "size_bytes": 8382,
       "sha256": "53500f11757a83ddbf5647a6a0391d5fd6692128f8c7895b60b4b5713c99293c"
     },

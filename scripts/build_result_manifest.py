@@ -13,7 +13,7 @@ GRID_TAG = "CCFv3_50um_LR_DV_AP_228x160x264"
 OUT = ROOT / "data/manifests/result_sources.json"
 SRC = ROOT / "04_figures/source_data"
 FILES = [
-    ROOT / "expected_results.json",
+    ROOT / "verification" / "expected_results.json",
     ROOT / "data/manifests/training_protocol.json",
     ROOT / "data/manifests/runtime_environment.json",
     ROOT / "03_models/data/genes_full500.json",
