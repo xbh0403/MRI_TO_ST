@@ -44,7 +44,7 @@ antspyx and pynrrd.
   used by the Makefile, and all stale tracked results under `data/artifacts/` and
   `04_figures/generated/` (they will be regenerated). Keep only figure scripts that produce the
   manuscript figures (Fig 1-4, Supplementary S1-S2) and wire them into the Makefile.
-- Frozen expected numbers/hashes (`expected_results.json`, `verify_*.py`, manifests, `EXPECTED` in
+- Frozen expected numbers/hashes (`verification/expected_results.json`, `verify_*.py`, manifests, `EXPECTED` in
   03_models/config.py) must be reset to a clearly-marked "pending rerun" state, not left with old values.
 - Every derived artifact records its grid: `grid = "CCFv3_50um_LR_DV_AP_228x160x264"`; loaders assert it.
 - Tests must assert the new shape/orientation (e.g. MOB centroid at low AP index, CB at high AP index;

@@ -2,8 +2,8 @@
 """Every number reported in the Scientific Reports manuscript, recomputed from the result artifacts.
 
 Each value is read (or derived) from the artifact that the corresponding analysis writes, and compared
-with the value printed in the paper (paper_expected.json, rounded as printed). `make paper-verify` runs
-this check; `--write-expected` regenerates paper_expected.json from the artifacts (only after a
+with the value printed in the paper (verification/paper_expected.json, rounded as printed). `make paper-verify` runs
+this check; `--write-expected` regenerates verification/paper_expected.json from the artifacts (only after a
 deliberate change of results, and the paper must then be updated to match).
 
 Sources (all under data/artifacts unless noted; each is written by a `make paper-*` target, see README):
@@ -27,7 +27,7 @@ import pandas as pd
 
 REPO = Path(__file__).resolve().parents[1]
 ART = REPO / "data" / "artifacts"
-EXPECTED = REPO / "paper_expected.json"
+EXPECTED = REPO / "verification" / "paper_expected.json"
 P20S = ART / "model_runs/apblock_hemi/pilot20_steps"
 E120 = ART / "model_runs/apblock_hemi/pilot20"
 E300 = ART / "model_runs/apblock_hemi/pilot20_ep300"
@@ -223,7 +223,7 @@ def compute():
     qc = json.loads((REPO / "data/derived/registration/qc_registration.json").read_text())
     put("registration_dice", float(qc["annotation_in_p56_brain_dice"]), "qc_registration.json")
     put("registration_label_agreement", float(qc["annotation_in_p56_label_agreement"]), "qc_registration.json")
-    lin = json.loads((REPO / "expected_results.json").read_text())["target_lineage"]
+    lin = json.loads((REPO / "verification" / "expected_results.json").read_text())["target_lineage"]
     put("cells_in_brain", int(lin["included_cells"]), "expected_results.json target_lineage (make verify-data-all)")
     put("sections_with_ccf", int(lin["coordinate_joined_sections"]), "expected_results.json target_lineage")
     put("sections_acquired", int(lin["acquired_sections"]), "expected_results.json target_lineage")

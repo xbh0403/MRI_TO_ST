@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "shared"))
 from modeling.shared.config import load_target_genes  # noqa: E402
 
-EXPECTED = json.loads((ROOT / "expected_results.json").read_text())
+EXPECTED = json.loads((ROOT / "verification" / "expected_results.json").read_text())
 GENES = load_target_genes()
 SEEDS = range(5)
 FOLDS = ("L2R", "R2L")

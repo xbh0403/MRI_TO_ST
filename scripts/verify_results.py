@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT / "shared"))
 from modeling.shared.config import load_target_genes  # noqa: E402
 
 SRC = ROOT / "04_figures" / "source_data"
-EXPECTED = json.loads((ROOT / "expected_results.json").read_text())
+EXPECTED = json.loads((ROOT / "verification" / "expected_results.json").read_text())
 RESULT_MANIFEST = ROOT / "data/manifests/result_sources.json"
 TRAINING_PROTOCOL = ROOT / "data/manifests/training_protocol.json"
 RUNTIME_ENVIRONMENT = ROOT / "data/manifests/runtime_environment.json"

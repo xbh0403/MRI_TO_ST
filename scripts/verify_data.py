@@ -23,7 +23,7 @@ from modeling.shared.config import (  # noqa: E402
 
 MANIFEST = ROOT / "data" / "manifests" / "paper_inputs.json"
 ARTIFACT_MANIFEST = ROOT / "data" / "manifests" / "paper_artifacts.json"
-EXPECTED = json.loads((ROOT / "expected_results.json").read_text())
+EXPECTED = json.loads((ROOT / "verification" / "expected_results.json").read_text())
 FROZEN = EXPECTED.get("status") == "FROZEN"
 MERFISH = ROOT / "data" / "external" / "merfish"
 

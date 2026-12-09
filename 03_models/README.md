@@ -39,7 +39,7 @@ Calibration is not reported for this scope analysis and is not run by run_all.sh
 ## Expected results (frozen CCFv3-grid rerun)
 
 `EXPECTED` in config.py holds the five-member ensemble summaries, copied
-programmatically from `expected_results.json`. `PANEL=pilot20 python verify.py`
+programmatically from `verification/expected_results.json`. `PANEL=pilot20 python verify.py`
 and `PANEL=full500 python verify.py` recompute them from the saved predictions
 and exit nonzero on any miss (floats within 0.002, counts exact).
 
