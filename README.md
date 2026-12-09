@@ -9,8 +9,6 @@ signals that predict spatial gene expression in the mouse brain”
 - [Trailer (0:47)](https://youtu.be/IHHXsxo1nz0)
 - [Full study walkthrough (4:25)](https://youtu.be/0uc9nHSdAdc)
 
-[![Watch the trailer](https://img.youtube.com/vi/IHHXsxo1nz0/hqdefault.jpg)](https://youtu.be/IHHXsxo1nz0)
-
 ## Overview
 
 The pipeline registers the DevCCF P56 MRI templates into the native Allen CCFv3
