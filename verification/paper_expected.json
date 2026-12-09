@@ -1289,15 +1289,15 @@
  },
  "cells_in_brain": {
   "paper": 3649474,
-  "source": "expected_results.json target_lineage (make verify-data-all)"
+  "source": "expected_data.json target_lineage (make verify-data-all)"
  },
  "sections_with_ccf": {
   "paper": 53,
-  "source": "expected_results.json target_lineage"
+  "source": "expected_data.json target_lineage"
  },
  "sections_acquired": {
   "paper": 59,
-  "source": "expected_results.json target_lineage"
+  "source": "expected_data.json target_lineage"
  },
  "tab1_Mog_ridge_r": {
   "paper": 0.54,

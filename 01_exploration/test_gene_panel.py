@@ -78,7 +78,7 @@ class PanelSingleSourceTest(unittest.TestCase):
         self.assertEqual(_load("02_baselines/config.py", "baselines_config").GENES, panel)
         self.assertEqual(_load("03_models/config.py", "models_config").PANEL20, panel)
         self.assertNotIn("pilot20_gene_order",
-                         json.loads((ROOT / "verification" / "expected_results.json").read_text()))
+                         json.loads((ROOT / "verification" / "expected_data.json").read_text()))
 
 
 if __name__ == "__main__":

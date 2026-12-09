@@ -170,10 +170,9 @@ def ensemble_members():
     """(view, context, seed, tag) for the 5 locked members."""
     return [(VIEW, CONTEXT, s, tag(s)) for s in SEEDS]
 
-# Frozen five-member ensemble summaries for verify.py (CCFv3-grid rerun, smoothed-support threshold
-# >= 1, frozen 2026-10-02; copied programmatically from expected_results.json, which is computed from
-# the artifacts; the >= 3 values are in git tag ccfv3-support3).
-# Floats are compared within --tolerance (default 0.002), integers exactly.
+# Frozen five-member ensemble summaries of the earlier hemisphere-transfer split (CCFv3-grid rerun,
+# smoothed-support threshold >= 1, frozen 2026-10-02). Not reported in the paper; the paper's numbers
+# are in verification/paper_expected.json.
 EXPECTED = {
     "pilot20": {"mean_r": 0.8019433727288823, "median_r": 0.8046546491523267, "mean_R2": 0.6415252729157221,
                 "r_pos": 20, "R2_pos": 20},

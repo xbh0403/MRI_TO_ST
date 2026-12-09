@@ -1,0 +1,16 @@
+{
+  "description": "Frozen cell, section and voxel counts of the staged inputs and target stores on the native CCFv3 50 um grid. Checked by scripts/verify_data.py; the cell and section counts quoted in the paper are read from here by scripts/paper_numbers.py.",
+  "grid": "CCFv3_50um_LR_DV_AP_228x160x264",
+  "smooth_support_threshold": 1.0,
+  "target_lineage": {
+    "raw_cells": 4334174,
+    "acquired_sections": 59,
+    "coordinate_joined_cells": 3739961,
+    "coordinate_joined_sections": 53,
+    "included_cells": 3649474,
+    "included_sections": 53,
+    "valid_voxels_per_gene": 1049131,
+    "annotation_lr_label_dice": 0.8660853191348004,
+    "annotation_lr_mask_dice": 0.9909325295533148
+  }
+}

@@ -29,15 +29,15 @@ anterior).
         target_store_full500.{ylog,valid}.npy  target_store_full500.cache.json
 
     data/artifacts/                      run outputs (regenerated; none are tracked)
-      model_runs/{pilot20,full500}/
-      baselines/hemisphere_transfer/
-      ablations/{receptive_field_groupnorm_*,single_gene_full500}/
-      brainsmash/
+      model_runs/apblock_hemi/             `make paper-train-main paper-train-epochs paper-train-500`
+        pilot20_steps/  pilot20/  pilot20_ep300/  full500_steps/
+      ablations_aphemi/                    `make paper-train-single-gene paper-train-rf`
+        single_gene_full500_steps/  receptive_field_steps/  receptive_field_steps_series/
+      baselines/apblock_hemi*/             `make paper-baselines`
+      paper/                               `make paper-rf-table`
 
-The raw H5AD is used to construct model targets and the gene ranking. The
-log2-002 H5AD is used only by the separate BrainSMASH cell-mean endpoint.
-Substituting one for the other changes the scientific quantity. Read the
-registered MRI arrays verbatim (`np.asarray(img.dataobj)`); never reorient them.
+The raw H5AD is used to construct the model targets and the gene ranking. Read the registered MRI arrays
+verbatim (`np.asarray(img.dataobj)`); never reorient them.
 
 ## Sources
 
@@ -52,29 +52,17 @@ Exact Allen MERFISH download URLs, release identifiers, licenses and access
 dates still require author confirmation. Do not redistribute the staged source
 files until their upstream terms have been verified.
 
-## Manifests
+## Manifest and checks
 
-| file | content | state |
-|---|---|---|
-| `paper_inputs.json` | external inputs and derived inputs (grid assets, registered MRI, target stores) with SHA-256; the 500-gene caches are size/schema only | frozen (CCFv3 rerun) |
-| `training_protocol.json` | locked training protocol; artifact-manifest and target-store hashes, training code commits | frozen (CCFv3 rerun) |
-| `runtime_environment.json` | software/GPU capture of the training run (from every run's metadata) and verification environment | frozen (CCFv3 rerun) |
-| `paper_artifacts.json` | hashes of weights, predictions, baselines, BrainSMASH output (`make artifact-manifest`) | frozen (CCFv3 rerun) |
-| `result_sources.json` | hashes of `04_figures/source_data`, `verification/expected_results.json` and the provenance JSONs (`make result-manifest`; run last) | frozen (CCFv3 rerun) |
+`data/manifests/paper_inputs.json` lists the external inputs and the derived inputs (grid assets, registered
+MRI, target stores) with their SHA-256 hashes. `verification/expected_data.json` holds the frozen cell,
+section and voxel counts.
 
-## Verification
+    make verify-data        # inputs, grid assets, registered MRI, target stores
+    make verify-data-raw    # + MERFISH cell and section counts
+    make verify-data-all    # + the 500-gene training cache
 
-    python scripts/verify_data.py --scope core     # inputs, grid assets, registered MRI, target stores
-    python scripts/verify_data.py --scope raw      # + MERFISH H5AD/coordinate lineage
-    python scripts/verify_data.py --scope all      # + caches, run artifacts, lineage
-    python scripts/verify_shared_lineage.py
-
-Assets marked `pending` in the manifest, and run artifacts while
-`verification/expected_results.json` is not frozen, are reported as PENDING instead of
-failing (with the frozen CCFv3 rerun nothing is pending). `--fast` skips SHA-256 while keeping size, schema and lineage checks.
-The shared-lineage command compares the 20- and 500-gene models for all five
-seeds, both directions and all 20 shared genes, then asserts that every MRI-only
-baseline uses the same held-out coordinates and targets.
+`python scripts/verify_data.py --fast` skips the hashes and keeps the size and schema checks.
 
 Environment overrides:
 

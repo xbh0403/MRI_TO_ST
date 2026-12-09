@@ -11,8 +11,7 @@ antspyx==0.6.3
 scikit-learn==1.8.0
 statsmodels==0.14.6
 brainsmash==0.11.0
-# Tested build: 2.11.0+cu128; data/manifests/runtime_environment.json records the build of
-# the reported runs. Add a transitive lock/container for release.
+# Tested build: 2.11.0+cu128 (CUDA 12.8), Python 3.11.15, numpy 2.3.5.
 torch==2.11.0
 tqdm==4.67.1
 plotly==6.7.0

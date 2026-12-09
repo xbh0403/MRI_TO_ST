@@ -46,7 +46,7 @@ The data are public and are not stored in this repository. Place them under `dat
 |---|---|---|
 | DevCCF P56 MRI archive (`P56.zip`, doi:10.6084/m9.figshare.26377171) | `data/external/mri/P56.zip` | stage 00 registration only |
 | Allen CCFv3 template and annotation, 25 and 50 um (ccf_2017) | `data/external/ccfv3_native/*.nrrd` (`make fetch-ccfv3`) | registration; analysis grid |
-| MERFISH raw and processed-log2 H5AD (Allen ABC, C57BL6J-638850) | `data/external/merfish/expression/` | targets, gene ranking / BrainSMASH |
+| MERFISH raw-count H5AD (Allen ABC, C57BL6J-638850) | `data/external/merfish/expression/C57BL6J-638850-raw.h5ad` | targets, gene ranking |
 | MERFISH CCF coordinate join | `data/external/merfish/coords/abc_merfish_ccf_coordinates_joined.csv.gz` | cell -> voxel mapping |
 
 `data/manifests/paper_inputs.json` records file sizes and SHA-256 values; see `data/README.md`.
@@ -54,8 +54,8 @@ The data are public and are not stored in this repository. Place them under `dat
 
 ## Reproducing the paper
 
-1. Prepare the data (CPU): `make fetch-ccfv3 register register-qc grid-assets axis-audit`, then
-   `make rank-genes select-panel` and `make targets20 targets500 cache500`.
+1. Prepare the data (CPU): `make data`, which runs `fetch-ccfv3 register grid-assets register-qc
+   axis-audit rank-genes select-panel targets20 targets500 cache500` in this order.
 2. Train (GPU): `make paper-train GPU_LIST="0 1 2 3"`. Finished runs are skipped.
 3. Reference models, tables and figures (CPU): `make paper-all`, which runs `paper-baselines`,
    `paper-tables`, `paper-figures` and `paper-verify`.
@@ -66,7 +66,7 @@ supplementary tables and figure annotations) from the saved outputs and compares
 
 | Paper item | Make target | Artifact read by `paper-verify` / the figure |
 |---|---|---|
-| Registration (Dice 0.984, 88.8% labels), cells (3,649,474), sections (53/59) | `register`, `targets20`, `verify-data-all` | `data/derived/registration/qc_registration.json`, `verification/expected_results.json` `target_lineage` |
+| Registration (Dice 0.984, 88.8% labels), cells (3,649,474), sections (53/59) | `register`, `targets20`, `verify-data-raw` | `data/derived/registration/qc_registration.json`, `verification/expected_data.json` |
 | 20-gene panel and gene groups (Table 1 contrast column) | `rank-genes`, `select-panel` | `data/derived/panel/mri_voxel_correlation_ranking.csv` |
 | Main 20-gene ensemble (Fig. 2, Tables 1-2, abstract) | `paper-train-main` (GPU) | `model_runs/apblock_hemi/pilot20_steps` |
 | Training length 120 / 300 epochs (Table S2) | `paper-train-epochs` (GPU) | `model_runs/apblock_hemi/pilot20`, `pilot20_ep300` |
@@ -78,8 +78,8 @@ supplementary tables and figure annotations) from the saved outputs and compares
 | 95% BCa block-bootstrap intervals, gene groups, distance strata | `paper-bootstrap` | `<run>/bootstrap/{bootstrap_ci,per_gene_delta_ci}.csv` |
 | Table 1: U-Net minus ridge + texture and minus ridge (same bootstrap) | `paper-ridge-delta` | `pilot20_steps/bootstrap/{per_gene_delta_ci_ridge,delta_ci_ridge_summary}.csv` |
 | Fiber tracts: U-Net minus fine region mean, and within-structure correlation (Results, Discussion) | `paper-fiber-tracts` | `pilot20_steps/bootstrap/{fiber_tracts_ci,fiber_tracts_per_gene}.csv` |
-| Mirror lookup on the voxels it covers (Table S1) | `paper-mirror` | `pilot20_steps/quadrant/mirror_covered.csv`, `bootstrap/mirror_covered_ci.csv` |
-| Figure panels | `paper-fig1` .. `paper-fig5` | `04_figures/generated/{fig1,fig2_primary_test,fig3_receptive_field,fig4_all_genes_mri,fig5_gene_groups}` |
+| Mirror lookup on the voxels it covers (Table S1) | `paper-mirror`, `paper-mirror-test` | `pilot20_steps/quadrant/mirror_covered.csv`, `bootstrap/mirror_covered_ci.csv` |
+| Figure panels | `paper-fig1` .. `paper-fig5`, `paper-figS1`, `paper-table-panel` | `04_figures/generated/{fig1,fig2_primary_test,fig3_receptive_field,fig4_all_genes_mri,fig5_gene_groups,figS1_all_genes,tables}` |
 
 The analysis design is the combined hemisphere x anterior-posterior split (`SPLIT=aphemi`, folds LH and
 RH), trained for 250 epochs with patience 62; the test set is the `independent` quadrant (reserved slabs
@@ -94,15 +94,15 @@ figures were assembled by hand from these panels.
 | `01_exploration/` | gene ranking and selection of the 20-gene panel |
 | `02_baselines/` | global mean, ridge, ridge + texture, region means, mirror lookup |
 | `03_models/` | U-Net, training, evaluation, bootstrap intervals, receptive-field and single-gene networks |
-| `04_figures/` | figure scripts and their source data |
+| `04_figures/` | figure scripts |
 | `shared/` | grid configuration, cell-to-voxel mapping, loaders, target builder |
-| `scripts/` | data and result checks, grid assets, `paper_numbers.py` |
-| `verification/` | expected values checked by `make paper-verify` and `make verify-results` |
-| `data/` | manifests; inputs and outputs are staged here and are not tracked |
-| `docs/` | grid specification and notes on earlier analyses that the paper does not report |
+| `scripts/` | data checks, grid assets, model smoke test, `paper_numbers.py` |
+| `verification/` | the paper's numbers (`paper_expected.json`, checked by `make paper-verify`) and frozen data counts (`expected_data.json`) |
+| `data/` | input manifest; inputs and outputs are staged here and are not tracked |
+| `docs/` | provenance notes of the paper runs |
 
-The repository also contains the code of earlier analyses (reciprocal hemisphere transfer, leakage-free
-panel checks, a BrainSMASH association screen). They are documented in `docs/EARLIER_ANALYSES.md`.
+The repository contains only the code needed to reproduce the paper. Code of earlier analyses that the
+paper does not report is in the git history (see `docs/PROVENANCE.md`).
 
 ## Citation
 

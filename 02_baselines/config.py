@@ -1,6 +1,6 @@
 """Paper MRI-only baseline configuration.
 
-Every volume lives on the native Allen CCFv3 50 um grid (see REBUILD_SPEC.md and
+Every volume lives on the native Allen CCFv3 50 um grid (see data/README.md and
 shared/modeling/shared/config.py). Override TARGET_STORE or BASELINE_RUNS when
 using an external immutable artifact archive.
 """

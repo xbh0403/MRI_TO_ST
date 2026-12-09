@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Verify staged inputs, grid assets, derived stores and essential schemas.
 
-Everything is checked against the native CCFv3 50 um grid (REBUILD_SPEC.md). Derived
-assets that have not been built yet, and result numbers that are still pending in
-expected_results.json, are reported as PENDING rather than failing.
+Everything is checked against the native CCFv3 50 um grid. Derived assets that have not
+been built yet are reported as PENDING rather than failing. Scopes: core (staged inputs,
+grid, registered MRI, target stores), raw (adds the MERFISH cell and section counts in
+verification/expected_data.json), all (adds the 500-gene training cache).
 """
 from __future__ import annotations
 
@@ -22,9 +23,7 @@ from modeling.shared.config import (  # noqa: E402
 )
 
 MANIFEST = ROOT / "data" / "manifests" / "paper_inputs.json"
-ARTIFACT_MANIFEST = ROOT / "data" / "manifests" / "paper_artifacts.json"
-EXPECTED = json.loads((ROOT / "verification" / "expected_results.json").read_text())
-FROZEN = EXPECTED.get("status") == "FROZEN"
+EXPECTED = json.loads((ROOT / "verification" / "expected_data.json").read_text())
 MERFISH = ROOT / "data" / "external" / "merfish"
 
 
@@ -94,38 +93,6 @@ def verify_manifest(scope, fast):
                 asset_failures.append(f"SHA-256 mismatch {asset['id']}: {observed}")
         failures.extend(asset_failures)
         print(f"{asset['id']}: {size:,} bytes {'FAIL' if asset_failures else 'PASS'}")
-    return failures
-
-
-def verify_artifact_manifest(scope, fast):
-    if scope != "all":
-        return []
-    if not ARTIFACT_MANIFEST.is_file():
-        return [f"missing artifact manifest: {ARTIFACT_MANIFEST}"]
-    manifest = json.loads(ARTIFACT_MANIFEST.read_text())
-    if manifest.get("status") != "FROZEN":
-        print(f"artifact manifest: PENDING (status {manifest.get('status')!r})")
-        return []
-    if manifest.get("schema_version") != 1 or not isinstance(manifest.get("files"), list):
-        return ["invalid artifact-manifest schema"]
-    if manifest.get("grid") != GRID_TAG:
-        return [f"artifact manifest grid {manifest.get('grid')!r} != {GRID_TAG!r}"]
-    failures, seen = [], set()
-    for item in manifest["files"]:
-        rel = Path(item.get("path", ""))
-        if rel.is_absolute() or ".." in rel.parts or item.get("path") in seen:
-            failures.append(f"unsafe/duplicate artifact path: {item.get('path')}")
-            continue
-        seen.add(item["path"])
-        path = ROOT / rel
-        if not path.is_file():
-            failures.append(f"missing artifact: {item['path']}")
-            continue
-        if path.stat().st_size != item.get("size_bytes"):
-            failures.append(f"artifact size mismatch: {item['path']}")
-        elif not fast and sha256(path) != item.get("sha256"):
-            failures.append(f"artifact SHA-256 mismatch: {item['path']}")
-    print(f"artifact manifest: {len(seen)} files {'PASS' if not failures else 'FAIL'}")
     return failures
 
 
@@ -313,43 +280,6 @@ def verify_schemas(scope):
     return failures
 
 
-def verify_artifacts(scope):
-    """Check that the locally staged run artifacts can drive re-evaluation."""
-    if scope != "all":
-        return []
-    if not FROZEN:
-        print("run artifacts: PENDING (expected_results.json not frozen)")
-        return []
-    failures = []
-    runs = ROOT / "data" / "artifacts" / "model_runs"
-    for panel in ("pilot20", "full500"):
-        for seed in range(5):
-            run = runs / panel / f"coronal_ctx4_d2_s{seed}"
-            for fold in ("L2R", "R2L"):
-                for name in (f"best_model_fold{fold}.pt", f"preds_fold{fold}.npz",
-                             f"preds_fold{fold}_train.npz"):
-                    if not (run / name).is_file():
-                        failures.append(f"missing staged model artifact: {run / name}")
-            if not (run / "metadata.json").is_file():
-                failures.append(f"missing staged model metadata: {run / 'metadata.json'}")
-
-    baseline = ROOT / "data" / "artifacts" / "baselines" / "hemisphere_transfer"
-    for name in ("results.csv", "summary.csv", "metadata.json"):
-        if not (baseline / name).is_file():
-            failures.append(f"missing staged baseline artifact: {baseline / name}")
-    smash = (ROOT / "data" / "artifacts" / "brainsmash" /
-             "mri_multicontrast_bin50um_correlation_smash.csv")
-    if not smash.is_file():
-        failures.append(f"missing staged BrainSMASH result: {smash}")
-    try:
-        from verify_shared_lineage import verify_shared_lineage
-        result = verify_shared_lineage()
-        print(f"shared evaluation lineage: {result['arrays_checked']} arrays PASS")
-    except Exception as exc:
-        failures.append(f"shared 20/500 evaluation lineage: {exc}")
-    return failures
-
-
 def verify_ignored():
     candidates = [
         "data/external/mri/P56.zip",
@@ -359,12 +289,9 @@ def verify_ignored():
         "data/derived/registration/P56_MRI-T2_in_CCFv3_50um.nii.gz",
         "data/derived/targets/target_store.h5",
         "data/derived/targets/target_store_full500.ylog.npy",
-        "data/artifacts/model_runs/pilot20",
-        "data/artifacts/model_runs/full500",
-        "data/artifacts/baselines/hemisphere_transfer",
-        "data/artifacts/brainsmash",
-        "data/artifacts/ablations",
-        "04_figures/generated/fig1/hemisphere_transfer.png",
+        "data/artifacts/model_runs",
+        "data/artifacts/baselines",
+        "04_figures/generated/fig1/fig1a_mri_contrasts.png",
     ]
     failures = []
     if not (ROOT / ".git").exists():
@@ -384,8 +311,6 @@ def main():
     args = ap.parse_args()
     failures = verify_manifest(args.scope, args.fast)
     failures += verify_schemas(args.scope)
-    failures += verify_artifacts(args.scope)
-    failures += verify_artifact_manifest(args.scope, args.fast)
     failures += verify_ignored()
     if failures:
         print("\n".join(f"FAIL: {x}" for x in failures), file=sys.stderr)
