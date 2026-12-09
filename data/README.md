@@ -14,7 +14,6 @@ anterior).
         annotation_25.nrrd  average_template_25.nrrd   registration (fixed image at 25 um)
         annotation_50.nrrd  average_template_50.nrrd   analysis grid
       merfish/expression/C57BL6J-638850-raw.h5ad
-      merfish/expression/C57BL6J-638850-log2-002.h5ad
       merfish/coords/abc_merfish_ccf_coordinates_joined.csv.gz
 
     data/derived/
@@ -69,5 +68,4 @@ Environment overrides:
     REPO=/path/to/repo
     DATA_ROOT=/path/to/data                  (default: <repo>/data)
     DERIVED_ROOT=/path/to/derived            (default: $DATA_ROOT/derived)
-    MERFISH_PROCESSED_H5AD=/path/to/C57BL6J-638850-log2-002.h5ad
     RUNS_DIR=/path/to/model_runs

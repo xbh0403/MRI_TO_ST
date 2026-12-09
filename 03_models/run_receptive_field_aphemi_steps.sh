@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Step-matched variant of run_receptive_field_aphemi.sh: identical, except that EPOCHS and PATIENCE
-# MUST be set (e.g. EPOCHS=250 PATIENCE=62, the step match to the hemisphere-transfer crop members).
-# Receptive-field ablation on the combined hemisphere x AP split (SPLIT=aphemi): one process per
+# EPOCHS and PATIENCE must be set (the paper uses EPOCHS=250 PATIENCE=62).
+# Receptive-field networks on the combined hemisphere x AP split (SPLIT=aphemi): one process per
 # (field, seed, fold), dense-tiling outputs under OUT_ROOT/densecrop_eval and centre-output
 # evaluation of the same checkpoints under OUT_ROOT/center_eval. Finished tasks (both
 # metadata_fold<fid>.json present) are skipped.
-#   OUT_ROOT=... GPU_LIST="0 0 1 1" PY=... FIELDS="8 44" SEEDS="0 1 2 3 4" bash run_receptive_field_aphemi.sh
+#   OUT_ROOT=... GPU_LIST="0 0 1 1" PY=... FIELDS="8 44" SEEDS="0 1 2 3 4" bash run_receptive_field_aphemi_steps.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 : "${EPOCHS:?set EPOCHS}" "${PATIENCE:?set PATIENCE}"; export EPOCHS PATIENCE

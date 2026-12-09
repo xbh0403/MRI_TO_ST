@@ -78,6 +78,7 @@ supplementary tables and figure annotations) from the saved outputs and compares
 | 95% BCa block-bootstrap intervals, gene groups, distance strata | `paper-bootstrap` | `<run>/bootstrap/{bootstrap_ci,per_gene_delta_ci}.csv` |
 | Table 1: U-Net minus ridge + texture and minus ridge (same bootstrap) | `paper-ridge-delta` | `pilot20_steps/bootstrap/{per_gene_delta_ci_ridge,delta_ci_ridge_summary}.csv` |
 | Fiber tracts: U-Net minus fine region mean, and within-structure correlation (Results, Discussion) | `paper-fiber-tracts` | `pilot20_steps/bootstrap/{fiber_tracts_ci,fiber_tracts_per_gene}.csv` |
+| Structure counts behind the region mean (Methods) | `paper-region-stats` | `pilot20_steps/quadrant/region_reference_stats.json` |
 | Mirror lookup on the voxels it covers (Table S1) | `paper-mirror`, `paper-mirror-test` | `pilot20_steps/quadrant/mirror_covered.csv`, `bootstrap/mirror_covered_ci.csv` |
 | Figure panels | `paper-fig1` .. `paper-fig5`, `paper-figS1`, `paper-table-panel` | `04_figures/generated/{fig1,fig2_primary_test,fig3_receptive_field,fig4_all_genes_mri,fig5_gene_groups,figS1_all_genes,tables}` |
 
